@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PropPulse — AI CRM for real-estate agencies
 
-## Getting Started
+Every lead is called within 60 seconds, followed up on WhatsApp automatically, scored, routed and nurtured. Agencies can use it as a **SaaS subscription**, **embed** it into their own website or app, or **self-host / white-label** it.
 
-First, run the development server:
+## What's inside
+
+| Area | Features |
+|---|---|
+| **Lead capture** | Website widget (1 line of JS), hosted form/QR page, iframe, REST API, Facebook/Instagram Lead Ads webhook, inbound WhatsApp/SMS, inbound calls, partner portal, referral links, CSV import |
+| **Speed-to-lead** | Instant WhatsApp/SMS/email welcome → **AI voice call** after N seconds → hot-lead live transfer → retries on a schedule → nurture sequences. All of it respects consent and quiet hours |
+| **AI (Claude)** | Voice agent (qualifies needs and books visits), 24×7 WhatsApp assistant grounded in live inventory, post-call summary/sentiment/objections, AI lead scoring, daily briefing per agent, voice-note → CRM updates, listing writer, negotiation assistant, "ask your data" analytics, personalised follow-ups |
+| **Out-of-the-box ideas** | Buying-intent alerts from tracked links, dead-lead revival on new listings and price drops, GPS-verified site-visit check-in, visit feedback loop, owner/landlord live portal, broker portal with timestamped ownership and commissions, referral engine, home-anniversary triggers, EMI/loan eligibility on listings, leaderboard |
+| **Core CRM** | Leads, kanban pipeline, properties, duplicate merging, spam filter, auto-assignment by area/language/round-robin, tasks, inbox, calls with recordings and transcripts, site visits, roles (Owner/Admin/Manager/Agent/Telecaller), notifications |
+| **Product** | Multi-tenant SaaS, 14-day trial, Stripe plans and limits, per-tenant encrypted API keys (bring your own Twilio/AI), API keys, signed outgoing webhooks, branding |
+
+## Quick start (local)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env            # fill in at least DATABASE_URL, AUTH_SECRET, ENCRYPTION_KEY, APP_URL
+npm install
+npx prisma migrate deploy
+npm run build && npm start      # web app on :3000
+npm run worker                  # in a second terminal: background automations
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `/signup`, create your agency (sample data optional), then go to **Settings → Integrations**.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Self-host with Docker
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+cp .env.example .env            # fill in secrets
+docker compose up -d --build    # postgres + web + worker
+```
 
-## Learn More
+## Connecting the channels
 
-To learn more about Next.js, take a look at the following resources:
+1. **AI**: set `ANTHROPIC_API_KEY`, or each agency pastes its own key in Settings → Integrations.
+2. **Twilio** (calls, SMS, WhatsApp): set the account SID and token, plus a voice-capable number and an approved WhatsApp sender. On the number in the Twilio console:
+   - Voice → *A call comes in* → `POST {APP_URL}/api/webhooks/twilio/voice/inbound`
+   - Messaging (number and WhatsApp sender) → `POST {APP_URL}/api/webhooks/twilio/message`
+3. **Email**: any SMTP URL plus `EMAIL_FROM`.
+4. **Facebook Lead Ads**: callback `{APP_URL}/api/webhooks/facebook?org=<slug>`, field `leadgen`.
+5. **Background jobs**: run `npm run worker`. On serverless hosts, call `GET /api/cron` every minute with `Authorization: Bearer $CRON_SECRET`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`APP_URL` must be the public HTTPS URL, because Twilio signs webhooks against it.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## SaaS mode
 
-## Deploy on Vercel
+Set `BILLING_ENABLED=true`, create three recurring prices in Stripe, and put their IDs in `STRIPE_PRICE_*`. Point a Stripe webhook (`customer.subscription.*`) at `{APP_URL}/api/webhooks/stripe`. Plans and limits are defined in `src/lib/billing.ts`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Embedding / integrating
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See `/docs` in the running app: widget, REST API (`/api/v1/leads`, `/api/v1/properties`) and webhook signatures.
+
+## Architecture
+
+- Next.js (App Router) + TypeScript + Tailwind, PostgreSQL via Prisma.
+- `src/lib/leads.ts`: the single entry point for new leads (dedupe → spam check → score → assign → automation).
+- `src/lib/jobs.ts` + `src/lib/automation.ts`: durable Postgres job queue and all automation handlers.
+- `src/lib/voice.ts`: AI phone agent (Twilio `<Gather>` speech loop + Claude), retries, post-call analysis.
+- `src/lib/ai.ts` / `ai-features.ts`: every Claude feature (structured outputs, refusal fallbacks).
+- Every table is scoped by `organizationId` (multi-tenant).
+
+## Compliance note
+
+Automated calls and messages are regulated (for example TRAI/DND in India, TCPA in the US, GDPR in the EU, WhatsApp Business policy). PropPulse records consent, honours STOP and do-not-contact, and enforces quiet hours. You are responsible for using approved WhatsApp templates where required and for calling only people who gave consent.

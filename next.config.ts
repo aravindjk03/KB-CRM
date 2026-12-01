@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Every CRM screen is per-user, real-time data, so pages render dynamically on request.
+  serverExternalPackages: ["@prisma/client", "twilio"],
   turbopack: {
     rules: {
       "*.css": {

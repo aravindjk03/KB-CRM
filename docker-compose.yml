@@ -1,0 +1,37 @@
+# Self-host the whole CRM: docker compose up -d   (then open http://localhost:3000/signup)
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: proppulse
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-proppulse}
+      POSTGRES_DB: proppulse
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U proppulse"]
+      interval: 5s
+      retries: 10
+
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://proppulse:${POSTGRES_PASSWORD:-proppulse}@db:5432/proppulse
+    ports: ["3000:3000"]
+    depends_on:
+      db: { condition: service_healthy }
+
+  worker:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://proppulse:${POSTGRES_PASSWORD:-proppulse}@db:5432/proppulse
+    command: ["npm", "run", "worker"]
+    depends_on:
+      web: { condition: service_started }
+
+volumes:
+  pgdata:

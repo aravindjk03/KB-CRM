@@ -1,0 +1,484 @@
+// PropPulse — multi-tenant real-estate CRM.
+// Every business record carries organizationId; all queries are scoped by it.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  ADMIN
+  MANAGER
+  AGENT
+  TELECALLER
+}
+
+enum Plan {
+  TRIAL
+  STARTER
+  GROWTH
+  ENTERPRISE
+  SELF_HOSTED
+}
+
+enum LeadStage {
+  NEW
+  CONTACTED
+  QUALIFIED
+  VISIT_SCHEDULED
+  VISITED
+  NEGOTIATION
+  BOOKED
+  CLOSED_WON
+  CLOSED_LOST
+}
+
+enum ListingType {
+  SALE
+  RENT
+}
+
+enum PropertyStatus {
+  AVAILABLE
+  ON_HOLD
+  SOLD
+  RENTED
+  DRAFT
+}
+
+enum Channel {
+  WHATSAPP
+  SMS
+  EMAIL
+  VOICE
+}
+
+enum Direction {
+  INBOUND
+  OUTBOUND
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+  CANCELLED
+}
+
+model Organization {
+  id                   String    @id @default(cuid())
+  name                 String
+  slug                 String    @unique
+  plan                 Plan      @default(TRIAL)
+  trialEndsAt          DateTime?
+  stripeCustomerId     String?   @unique
+  stripeSubscriptionId String?
+  subscriptionStatus   String?
+  currency             String    @default("INR")
+  timezone             String    @default("Asia/Kolkata")
+  brandColor           String    @default("#4f46e5")
+  logoUrl              String?
+  // Automation + AI configuration (see lib/settings.ts for shape)
+  settings             Json      @default("{}")
+  // Per-tenant provider credentials, AES-256-GCM encrypted (lib/crypto.ts)
+  secrets              String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  users          User[]
+  leads          Lead[]
+  properties     Property[]
+  activities     Activity[]
+  tasks          Task[]
+  visits         SiteVisit[]
+  calls          Call[]
+  messages       Message[]
+  jobs           Job[]
+  apiKeys        ApiKey[]
+  webhooks       WebhookEndpoint[]
+  partners       ChannelPartner[]
+  owners         PropertyOwner[]
+  trackingLinks  TrackingLink[]
+  notifications  Notification[]
+  sequences      Sequence[]
+}
+
+model User {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String       @unique
+  name           String
+  phone          String?
+  passwordHash   String
+  role           Role         @default(AGENT)
+  active         Boolean      @default(true)
+  // Lead routing preferences
+  areas          String[]     @default([])
+  languages      String[]     @default([])
+  points         Int          @default(0)
+  lastAssignedAt DateTime?
+  createdAt      DateTime     @default(now())
+
+  leads         Lead[]         @relation("AssignedLeads")
+  tasks         Task[]
+  activities    Activity[]
+  visits        SiteVisit[]
+  notifications Notification[]
+
+  @@index([organizationId])
+}
+
+model Lead {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  phone          String?
+  phoneNormalized String?
+  email          String?
+  source         String       @default("manual") // website, facebook, portal:<name>, whatsapp, walkin, partner, referral, api
+  stage          LeadStage    @default(NEW)
+  score          Int          @default(0)
+  scoreReason    String?
+  intent         String?      // buy | rent | sell | invest
+  budgetMin      Int?
+  budgetMax      Int?
+  locations      String[]     @default([])
+  propertyTypes  String[]     @default([]) // apartment, villa, plot, office...
+  bedrooms       Int?
+  timeline       String?      // immediate, 1-3 months, 3-6 months, exploring
+  needsLoan      Boolean?
+  language       String?
+  notes          String?
+  tags           String[]     @default([])
+  // Consent / compliance
+  consentCall     Boolean     @default(true)
+  consentWhatsapp Boolean     @default(true)
+  consentSms      Boolean     @default(true)
+  consentEmail    Boolean     @default(true)
+  doNotContact    Boolean     @default(false)
+  isSpam          Boolean     @default(false)
+  // Relationships
+  assignedToId   String?
+  assignedTo     User?        @relation("AssignedLeads", fields: [assignedToId], references: [id], onDelete: SetNull)
+  partnerId      String?
+  partner        ChannelPartner? @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  referredById   String?
+  referredBy     Lead?        @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals      Lead[]       @relation("Referrals")
+  referralCode   String       @unique @default(cuid())
+  lostReason     String?
+  dealValue      Int?
+  lastContactedAt DateTime?
+  nextFollowUpAt DateTime?
+  heatScore      Int          @default(0) // engagement from tracked links
+  externalId     String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  activities    Activity[]
+  tasks         Task[]
+  visits        SiteVisit[]
+  calls         Call[]
+  messages      Message[]
+  interests     LeadProperty[]
+  trackingLinks TrackingLink[]
+  enrollments   SequenceEnrollment[]
+
+  @@index([organizationId, stage])
+  @@index([organizationId, phoneNormalized])
+  @@index([organizationId, email])
+  @@index([assignedToId])
+}
+
+model PropertyOwner {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  phone          String?
+  email          String?
+  portalToken    String       @unique @default(cuid())
+  createdAt      DateTime     @default(now())
+  properties     Property[]
+
+  @@index([organizationId])
+}
+
+model Property {
+  id             String         @id @default(cuid())
+  organizationId String
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  title          String
+  description    String?
+  listingType    ListingType    @default(SALE)
+  propertyType   String         @default("apartment")
+  status         PropertyStatus @default(AVAILABLE)
+  price          Int
+  previousPrice  Int?
+  areaSqft       Int?
+  bedrooms       Int?
+  bathrooms      Int?
+  locality       String
+  city           String
+  address        String?
+  latitude       Float?
+  longitude      Float?
+  amenities      String[]       @default([])
+  images         String[]       @default([])
+  brochureUrl    String?
+  tourUrl        String?
+  ownerId        String?
+  owner          PropertyOwner? @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  views          Int            @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  interests     LeadProperty[]
+  visits        SiteVisit[]
+  trackingLinks TrackingLink[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, city, locality])
+}
+
+model LeadProperty {
+  leadId     String
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  matchScore Int      @default(0)
+  status     String   @default("suggested") // suggested, sent, interested, rejected
+  createdAt  DateTime @default(now())
+
+  @@id([leadId, propertyId])
+}
+
+model Activity {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leadId         String?
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type           String       // note, call, message, email, stage_change, assignment, visit, ai, tracking, system
+  title          String
+  body           String?
+  meta           Json?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([leadId, createdAt])
+}
+
+model Task {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leadId         String?
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  title          String
+  dueAt          DateTime?
+  done           Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, done, dueAt])
+}
+
+model SiteVisit {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leadId         String
+  lead           Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  propertyId     String?
+  property       Property?    @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  agentId        String?
+  agent          User?        @relation(fields: [agentId], references: [id], onDelete: SetNull)
+  scheduledAt    DateTime
+  status         String       @default("scheduled") // scheduled, checked_in, completed, no_show, cancelled
+  checkInAt      DateTime?
+  checkInLat     Float?
+  checkInLng     Float?
+  feedback       String?
+  rating         Int?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, scheduledAt])
+}
+
+model Call {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leadId         String?
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  direction      Direction    @default(OUTBOUND)
+  mode           String       @default("ai") // ai | agent_bridge
+  providerSid    String?      @unique
+  status         String       @default("queued")
+  durationSec    Int?
+  recordingUrl   String?
+  // [{role:"assistant"|"lead", text, at}]
+  transcript     Json         @default("[]")
+  summary        String?
+  sentiment      String?
+  objections     String[]     @default([])
+  outcome        String?      // qualified, visit_booked, transferred, not_interested, no_answer, callback
+  extracted      Json?
+  attempt        Int          @default(1)
+  createdAt      DateTime     @default(now())
+  endedAt        DateTime?
+
+  @@index([organizationId, createdAt])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leadId         String?
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  channel        Channel
+  direction      Direction
+  to             String?
+  from           String?
+  subject        String?
+  body           String
+  status         String       @default("queued")
+  providerId     String?
+  aiGenerated    Boolean      @default(false)
+  error          String?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([leadId, createdAt])
+}
+
+// Durable job queue (Postgres-backed). Processed by `npm run worker` or the cron endpoint.
+model Job {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  type           String
+  payload        Json         @default("{}")
+  runAt          DateTime     @default(now())
+  status         JobStatus    @default(PENDING)
+  attempts       Int          @default(0)
+  maxAttempts    Int          @default(3)
+  lastError      String?
+  dedupeKey      String?      @unique
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([status, runAt])
+}
+
+model Sequence {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  trigger        String       @default("lead_created") // lead_created, no_answer, visit_completed, lost, manual
+  active         Boolean      @default(true)
+  // [{delayMinutes, channel, template, aiPersonalize}]
+  steps          Json         @default("[]")
+  createdAt      DateTime     @default(now())
+  enrollments    SequenceEnrollment[]
+
+  @@index([organizationId, trigger])
+}
+
+model SequenceEnrollment {
+  id         String   @id @default(cuid())
+  sequenceId String
+  sequence   Sequence @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
+  leadId     String
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  stepIndex  Int      @default(0)
+  status     String   @default("active") // active, completed, stopped
+  createdAt  DateTime @default(now())
+
+  @@unique([sequenceId, leadId])
+}
+
+model TrackingLink {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  code           String       @unique
+  leadId         String?
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  propertyId     String?
+  property       Property?    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  kind           String       @default("property") // property, brochure, tour, price_sheet
+  targetUrl      String?
+  opens          Int          @default(0)
+  lastOpenedAt   DateTime?
+  createdAt      DateTime     @default(now())
+}
+
+model ChannelPartner {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  company        String?
+  phone          String?
+  email          String?
+  commissionPct  Float        @default(1.0)
+  portalToken    String       @unique @default(cuid())
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  leads          Lead[]
+
+  @@index([organizationId])
+}
+
+model ApiKey {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  prefix         String
+  hash           String       @unique
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime     @default(now())
+}
+
+model WebhookEndpoint {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  url            String
+  events         String[]     @default(["*"])
+  secret         String
+  active         Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+}
+
+model Notification {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title          String
+  body           String?
+  link           String?
+  read           Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, userId, read])
+}

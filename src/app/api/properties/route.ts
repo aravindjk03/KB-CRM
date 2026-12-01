@@ -1,0 +1,19 @@
+import { route, body, json } from "@/lib/api";
+import { db } from "@/lib/db";
+import { enqueue } from "@/lib/jobs";
+import { propertyInput } from "./schema";
+
+export const GET = route("user", async (_req, user) => {
+  const properties = await db.property.findMany({ where: { organizationId: user.organizationId }, orderBy: { createdAt: "desc" } });
+  return json({ properties });
+});
+
+export const POST = route("user", async (req, user) => {
+  const input = await body(req, propertyInput);
+  const p = await db.property.create({
+    data: { ...input, brochureUrl: input.brochureUrl || null, tourUrl: input.tourUrl || null, organizationId: user.organizationId },
+  });
+  // New listing → instantly offer to every matching lead
+  if (p.status === "AVAILABLE") await enqueue(user.organizationId, "match_property", { propertyId: p.id }, { delaySeconds: 30 });
+  return json({ property: p }, 201);
+});
