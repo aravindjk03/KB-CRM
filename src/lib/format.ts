@@ -4,18 +4,16 @@ export function money(value: number | null | undefined, currency = "INR"): strin
   return new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: 0 }).format(value);
 }
 
-export function timeAgo(date: Date | string | null | undefined): string {
-  if (!date) return "never";
+export function timeAgo(date: Date | string | null | undefined, locale = "en-IN"): string {
+  if (!date) return "—";
   const d = typeof date === "string" ? new Date(date) : date;
-  const s = Math.round((Date.now() - d.getTime()) / 1000);
-  const abs = Math.abs(s);
-  const fmt = (n: number, u: string) => `${n} ${u}${n === 1 ? "" : "s"}`;
-  let out: string;
-  if (abs < 60) out = fmt(abs, "sec");
-  else if (abs < 3600) out = fmt(Math.round(abs / 60), "min");
-  else if (abs < 86400) out = fmt(Math.round(abs / 3600), "hour");
-  else out = fmt(Math.round(abs / 86400), "day");
-  return s >= 0 ? `${out} ago` : `in ${out}`;
+  const diff = (d.getTime() - Date.now()) / 1000;
+  const abs = Math.abs(diff);
+  const rtf = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  if (abs < 60) return rtf.format(Math.round(diff), "second");
+  if (abs < 3600) return rtf.format(Math.round(diff / 60), "minute");
+  if (abs < 86400) return rtf.format(Math.round(diff / 3600), "hour");
+  return rtf.format(Math.round(diff / 86400), "day");
 }
 
 export function fill(template: string, vars: Record<string, string | number | null | undefined>): string {

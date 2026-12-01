@@ -13,7 +13,7 @@ export async function trackedLink(
   const link = await db.trackingLink.create({
     data: {
       organizationId: org.id,
-      code: randomToken(6),
+      code: randomToken(9),
       leadId: opts.leadId ?? null,
       propertyId: opts.propertyId ?? null,
       kind: opts.kind ?? "property",

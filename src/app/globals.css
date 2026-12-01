@@ -1,22 +1,30 @@
 @import "tailwindcss";
 
+/* Corporate design tokens */
 :root {
-  --background: #f6f7fb;
-  --foreground: #0f172a;
+  --background: #f4f6fa;
+  --foreground: #0f1b2d;
   --card: #ffffff;
-  --muted: #64748b;
-  --border: #e2e8f0;
-  --brand: #4f46e5;
+  --muted: #5b6b82;
+  --border: #e3e8f0;
+  --brand: #1d4ed8;
+  --navy: #0b1b33;
+  --navy-2: #12264a;
+  --gold: #b8892f;
+  --ring: rgb(29 78 216 / 0.18);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0b1020;
-    --foreground: #e2e8f0;
-    --card: #121a2e;
-    --muted: #94a3b8;
-    --border: #1f2a44;
-    --brand: #818cf8;
+    --background: #0a1220;
+    --foreground: #e6ebf3;
+    --card: #101b2e;
+    --muted: #93a3bb;
+    --border: #1e2b42;
+    --brand: #5b8cff;
+    --navy: #070f1d;
+    --navy-2: #0e1a30;
+    --ring: rgb(91 140 255 / 0.25);
   }
 }
 
@@ -27,36 +35,47 @@
   --color-muted: var(--muted);
   --color-border: var(--border);
   --color-brand: var(--brand);
-  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-navy: var(--navy);
+  --color-navy-2: var(--navy-2);
+  --color-gold: var(--gold);
+  --font-sans: "Inter", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, -apple-system, "Segoe UI", "Nirmala UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+html { -webkit-text-size-adjust: 100%; }
 body {
   background: var(--background);
   color: var(--foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
 }
+/* Indic scripts need a little more line height */
+:lang(hi), :lang(ta) { line-height: 1.6; }
 
 @utility input {
-  @apply w-full rounded-lg border border-border bg-card px-3 py-2 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20;
+  @apply w-full rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground shadow-[0_1px_0_rgb(15_27_45/0.02)] outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-[var(--ring)] disabled:opacity-60;
 }
 @utility label {
-  @apply mb-1 block text-xs font-medium text-muted;
+  @apply mb-1.5 block text-xs font-medium text-muted;
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-brand text-white hover:opacity-90;
+  @apply btn bg-brand text-white shadow-sm hover:brightness-110;
 }
 @utility btn-secondary {
-  @apply btn border border-border bg-card hover:bg-background;
+  @apply btn border border-border bg-card text-foreground shadow-sm hover:bg-background;
 }
 @utility btn-ghost {
-  @apply btn hover:bg-background;
+  @apply btn text-muted hover:bg-background hover:text-foreground;
 }
 @utility btn-danger {
   @apply btn bg-red-600 text-white hover:bg-red-700;
 }
 @utility card {
-  @apply rounded-xl border border-border bg-card;
+  @apply rounded-lg border border-border bg-card shadow-[0_1px_2px_rgb(15_27_45/0.04),0_1px_1px_rgb(15_27_45/0.02)];
+}
+@utility eyebrow {
+  @apply text-[11px] font-semibold tracking-[0.08em] text-muted uppercase;
 }

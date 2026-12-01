@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { httpUrl } from "@/lib/validators";
 
 export const propertyInput = z.object({
   title: z.string().trim().min(2).max(160),
@@ -16,8 +17,8 @@ export const propertyInput = z.object({
   latitude: z.coerce.number().nullable().optional(),
   longitude: z.coerce.number().nullable().optional(),
   amenities: z.array(z.string().trim().max(60)).max(40).default([]),
-  images: z.array(z.string().url().max(1000)).max(30).default([]),
-  brochureUrl: z.string().url().nullable().optional().or(z.literal("")),
-  tourUrl: z.string().url().nullable().optional().or(z.literal("")),
+  images: z.array(httpUrl).max(30).default([]),
+  brochureUrl: httpUrl.nullable().optional().or(z.literal("")),
+  tourUrl: httpUrl.nullable().optional().or(z.literal("")),
   ownerId: z.string().nullable().optional(),
 });

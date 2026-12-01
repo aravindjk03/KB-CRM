@@ -6,11 +6,14 @@ import { appUrl } from "@/lib/settings";
 import { money } from "@/lib/format";
 import { CopyField } from "@/components/client";
 import { NewPartner, NewOwner } from "./forms";
+import { getT } from "@/i18n/server";
+import { Handshake, Home } from "lucide-react";
 
 export const metadata = { title: "Partners & owners" };
 
 export default async function PartnersPage() {
   const user = await requireUser();
+  const { t } = await getT();
   if (!isManager(user)) redirect("/app");
   const org = user.organization;
   const [partners, owners] = await Promise.all([
@@ -19,9 +22,9 @@ export default async function PartnersPage() {
   ]);
   return (
     <>
-      <PageHeader title="Partners & owners" subtitle="Give outside brokers and property owners their own live portal — no login needed." />
+      <PageHeader title={t("partners.title")} subtitle={t("partners.subtitle")} />
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="🤝 Channel partners / brokers" actions={<NewPartner />}>
+        <Card icon={Handshake} title="Channel partners / brokers" actions={<NewPartner />}>
           {partners.length === 0 ? <Empty>No partners yet.</Empty> : (
             <ul className="space-y-5">
               {partners.map((p) => {
@@ -38,7 +41,7 @@ export default async function PartnersPage() {
             </ul>
           )}
         </Card>
-        <Card title="🏡 Property owners / landlords" actions={<NewOwner />}>
+        <Card icon={Home} title="Property owners / landlords" actions={<NewOwner />}>
           {owners.length === 0 ? <Empty>No owners yet.</Empty> : (
             <ul className="space-y-5">
               {owners.map((o) => (

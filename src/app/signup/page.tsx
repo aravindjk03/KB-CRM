@@ -1,19 +1,17 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { AuthForm } from "../login/auth-form";
+import { AuthShell } from "../login/auth-shell";
+import { getT } from "@/i18n/server";
 
 export const metadata = { title: "Start free" };
 
-export default function Signup() {
+export default async function Signup() {
+  const { t } = await getT();
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <div className="card w-full max-w-sm p-6">
-        <Link href="/" className="text-sm font-semibold text-brand">PropPulse</Link>
-        <h1 className="mt-2 text-xl font-semibold">Start your free trial</h1>
-        <p className="mb-5 text-sm text-muted">14 days, all features, no card required.</p>
-        <Suspense><AuthForm mode="signup" /></Suspense>
-        <p className="mt-4 text-center text-sm text-muted">Already have an account? <Link href="/login" className="text-brand">Sign in</Link></p>
-      </div>
-    </div>
+    <AuthShell title={t("auth.trialTitle")} subtitle={t("auth.trialSub")}>
+      <Suspense><AuthForm mode="signup" /></Suspense>
+      <p className="mt-6 text-center text-sm text-muted">{t("auth.haveAccount")} <Link href="/login" className="font-medium text-brand">{t("auth.signIn")}</Link></p>
+    </AuthShell>
   );
 }

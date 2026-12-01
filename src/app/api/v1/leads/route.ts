@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { CORS_HEADERS, errorResponse, json } from "@/lib/api";
 import { orgFromApiKey } from "@/lib/apikey";
 import { createLead, leadInput, publicLead } from "@/lib/leads";
+import { parseStage } from "@/lib/validators";
 
 export function OPTIONS() {
   return new Response(null, { headers: CORS_HEADERS });
@@ -16,7 +17,7 @@ export async function GET(req: Request) {
     const leads = await db.lead.findMany({
       where: {
         organizationId: org.id,
-        ...(u.searchParams.get("stage") ? { stage: u.searchParams.get("stage") as never } : {}),
+        ...(parseStage(u.searchParams.get("stage")) ? { stage: parseStage(u.searchParams.get("stage")) } : {}),
         ...(since && !isNaN(Date.parse(since)) ? { updatedAt: { gte: new Date(since) } } : {}),
       },
       orderBy: { updatedAt: "desc" },

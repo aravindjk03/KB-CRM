@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, ErrorText, Modal } from "@/components/client";
+import { useT } from "@/i18n/client";
+import { Plus } from "lucide-react";
 
 export type PropertyData = {
   id?: string;
@@ -26,6 +28,7 @@ export type PropertyData = {
 };
 
 export function PropertyForm({ owners, initial }: { owners: { id: string; name: string }[]; initial?: PropertyData }) {
+  const { t } = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -33,8 +36,8 @@ export function PropertyForm({ owners, initial }: { owners: { id: string; name: 
   const p = initial ?? {};
   return (
     <>
-      <button className={initial ? "btn-secondary" : "btn-primary"} onClick={() => setOpen(true)}>{initial ? "Edit" : "+ Add property"}</button>
-      <Modal open={open} onClose={() => setOpen(false)} title={initial ? "Edit property" : "New property"}>
+      <button className={initial ? "btn-secondary" : "btn-primary"} onClick={() => setOpen(true)}>{initial ? t("common.edit") : <><Plus className="h-4 w-4" />{t("props.add")}</>}</button>
+      <Modal open={open} onClose={() => setOpen(false)} title={initial ? t("common.edit") : t("props.add")}>
         <form
           className="grid max-h-[75vh] grid-cols-2 gap-3 overflow-y-auto pr-1"
           onSubmit={async (e) => {
@@ -95,7 +98,7 @@ export function PropertyForm({ owners, initial }: { owners: { id: string; name: 
           <div><label className="label">Brochure URL</label><input name="brochureUrl" type="url" defaultValue={p.brochureUrl ?? ""} className="input" /></div>
           <div><label className="label">360° tour URL</label><input name="tourUrl" type="url" defaultValue={p.tourUrl ?? ""} className="input" /></div>
           <div className="col-span-2"><label className="label">Description / notes</label><textarea name="description" defaultValue={p.description ?? ""} rows={3} className="input" /></div>
-          <div className="col-span-2"><ErrorText error={err} /><button className="btn-primary w-full" disabled={busy}>{busy ? "Saving…" : "Save property"}</button></div>
+          <div className="col-span-2"><ErrorText error={err} /><button className="btn-primary w-full" disabled={busy}>{busy ? t("common.working") : t("common.save")}</button></div>
         </form>
       </Modal>
     </>

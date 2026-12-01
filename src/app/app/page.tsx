@@ -2,7 +2,11 @@ import Link from "next/link";
 import { requireUser, leadScope } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Card, PageHeader, Stat, StageBadge, ScoreBadge, Empty } from "@/components/ui";
-import { STAGES, STAGE_LABEL, money, timeAgo } from "@/lib/format";
+import { STAGES, money, timeAgo } from "@/lib/format";
+import { getT } from "@/i18n/server";
+import { LOCALE } from "@/i18n";
+import { Activity, CalendarCheck2, CheckCircle2, Circle, Flame, ListTodo, PhoneCall, Trophy, UserPlus, BarChart3 } from "lucide-react";
+import type { Key } from "@/i18n";
 import { aiConfigured } from "@/lib/ai";
 import { twilioConfigured } from "@/lib/providers/twilio";
 import { Briefing } from "./briefing";
@@ -12,6 +16,8 @@ export const metadata = { title: "Dashboard" };
 
 export default async function Dashboard() {
   const user = await requireUser();
+  const { t, lang } = await getT();
+  const loc = LOCALE[lang];
   const org = user.organization;
   const scope = leadScope(user);
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -35,22 +41,28 @@ export default async function Dashboard() {
   const total = byStage.reduce((a, s) => a + s._count, 0);
   const avgResp = firstResponses[0]?.avg_seconds;
   const setup = [
-    { done: twilioConfigured(org), label: "Connect Twilio for AI calls, WhatsApp & SMS", href: "/app/settings?tab=integrations" },
-    { done: aiConfigured(org), label: "Connect AI (Anthropic API key)", href: "/app/settings?tab=integrations" },
-    { done: (await db.property.count({ where: { organizationId: org.id } })) > 0, label: "Add your first property", href: "/app/properties" },
-    { done: (await db.user.count({ where: { organizationId: org.id } })) > 1, label: "Invite your team", href: "/app/settings?tab=team" },
+    { done: twilioConfigured(org), label: t("dash.setupTwilio"), href: "/app/settings?tab=integrations" },
+    { done: aiConfigured(org), label: t("dash.setupAi"), href: "/app/settings?tab=integrations" },
+    { done: (await db.property.count({ where: { organizationId: org.id } })) > 0, label: t("dash.setupProperty"), href: "/app/properties" },
+    { done: (await db.user.count({ where: { organizationId: org.id } })) > 1, label: t("dash.setupTeam"), href: "/app/settings?tab=team" },
   ];
 
+  const hour = Number(new Intl.DateTimeFormat("en-US", { hour: "numeric", hour12: false, timeZone: org.timezone }).format(new Date())) % 24;
   return (
     <>
-      <PageHeader title={`Good ${new Date().getHours() < 12 ? "morning" : new Date().getHours() < 17 ? "afternoon" : "evening"}, ${user.name.split(" ")[0]}`} subtitle="Here's what needs your attention today." />
+      <PageHeader
+        eyebrow={new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: org.timezone }).format(new Date())}
+        title={t(hour < 12 ? "dash.morning" : hour < 17 ? "dash.afternoon" : "dash.evening", { name: user.name.split(" ")[0] })}
+        subtitle={t("dash.subtitle")}
+      />
       {setup.some((s) => !s.done) && (
-        <Card title="Finish setting up" className="mb-6">
-          <ul className="grid gap-2 sm:grid-cols-2">
+        <Card title={`${t("dash.setup")} · ${setup.filter((s) => s.done).length}/${setup.length}`} className="mb-6">
+          <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-background"><div className="h-full rounded-full bg-brand" style={{ width: `${(setup.filter((s) => s.done).length / setup.length) * 100}%` }} /></div>
+          <ul className="grid gap-2.5 sm:grid-cols-2">
             {setup.map((s) => (
               <li key={s.label}>
-                <Link href={s.href} className="flex items-center gap-2 text-sm hover:text-brand">
-                  <span className={s.done ? "text-emerald-600" : "text-muted"}>{s.done ? "✔" : "○"}</span>
+                <Link href={s.href} className="flex items-center gap-2.5 text-sm hover:text-brand">
+                  {s.done ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Circle className="h-4 w-4 text-muted" />}
                   <span className={s.done ? "text-muted line-through" : ""}>{s.label}</span>
                 </Link>
               </li>
@@ -59,24 +71,22 @@ export default async function Dashboard() {
         </Card>
       )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Stat label="New leads this month" value={newThisMonth} href="/app/leads" />
-        <Stat label="Hot leads (score 75+)" value={hot.filter((l) => l.score >= 75).length} hint="call these first" href="/app/leads?sort=score" />
-        <Stat label="Upcoming visits" value={visits.length} href="/app/visits" />
-        <Stat label="AI calls this month" value={aiCalls} href="/app/calls" />
-        <Stat label="Won/booked this month" value={won._count} hint={money(won._sum.dealValue ?? 0, org.currency)} />
+        <Stat icon={UserPlus} tone="blue" label={t("dash.newLeads")} value={newThisMonth} href="/app/leads" />
+        <Stat icon={Flame} tone="red" label={t("dash.hotLeads")} value={hot.filter((l) => l.score >= 75).length} hint={t("dash.hotHint")} href="/app/leads?sort=score" />
+        <Stat icon={CalendarCheck2} tone="amber" label={t("dash.upcomingVisits")} value={visits.length} href="/app/visits" />
+        <Stat icon={PhoneCall} tone="violet" label={t("dash.aiCalls")} value={aiCalls} href="/app/calls" />
+        <Stat icon={Trophy} tone="green" label={t("dash.won")} value={won._count} hint={money(won._sum.dealValue ?? 0, org.currency)} />
       </div>
-      <p className="mt-2 text-xs text-muted">
-        Avg. first response this month: {avgResp == null ? "—" : avgResp < 120 ? `${Math.round(avgResp)} sec` : `${Math.round(avgResp / 60)} min`} · the faster, the more you close.
-      </p>
+      <p className="mt-2 text-xs text-muted">{t("dash.avgResponse", { v: avgResp == null ? "—" : avgResp < 120 ? `${Math.round(avgResp)}s` : `${Math.round(avgResp / 60)}m` })}</p>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <Briefing aiReady={aiConfigured(org)} />
-          <Card title="Pipeline" actions={<Link href="/app/pipeline" className="text-xs text-brand">Open board →</Link>}>
+          <Card icon={BarChart3} title={t("dash.pipeline")} actions={<Link href="/app/pipeline" className="text-xs font-medium text-brand">{t("dash.openBoard")} →</Link>}>
             <div className="space-y-2">
               {STAGES.map((s) => (
                 <Link key={s} href={`/app/leads?stage=${s}`} className="flex items-center gap-3 text-sm">
-                  <span className="w-28 shrink-0 text-muted">{STAGE_LABEL[s]}</span>
+                  <span className="w-32 shrink-0 truncate text-muted">{t(`stage.${s}` as Key)}</span>
                   <span className="h-2 flex-1 overflow-hidden rounded-full bg-background">
                     <span className="block h-full rounded-full bg-brand" style={{ width: `${total ? ((counts[s] ?? 0) / total) * 100 : 0}%` }} />
                   </span>
@@ -85,9 +95,9 @@ export default async function Dashboard() {
               ))}
             </div>
           </Card>
-          <Card title="Hottest open leads">
+          <Card icon={Flame} title={t("dash.hottest")}>
             {hot.length === 0 ? (
-              <Empty>No open leads yet. Share your capture form or add the website widget.</Empty>
+              <Empty>{t("dash.noLeads")}</Empty>
             ) : (
               <ul className="divide-y divide-border">
                 {hot.map((l) => (
@@ -95,7 +105,7 @@ export default async function Dashboard() {
                     <Link href={`/app/leads/${l.id}`} className="flex items-center justify-between gap-3 py-2.5 text-sm hover:text-brand">
                       <span className="min-w-0">
                         <span className="font-medium">{l.name}</span>
-                        <span className="ml-2 text-xs text-muted">{l.source} · last contact {timeAgo(l.lastContactedAt)}</span>
+                        <span className="ml-2 text-xs text-muted">{l.source} · {t("dash.lastContact", { t: timeAgo(l.lastContactedAt, loc) })}</span>
                       </span>
                       <span className="flex shrink-0 gap-2"><StageBadge stage={l.stage} /><ScoreBadge score={l.score} /></span>
                     </Link>
@@ -106,16 +116,16 @@ export default async function Dashboard() {
           </Card>
         </div>
         <div className="space-y-6">
-          <Card title="My tasks" actions={<Link href="/app/tasks" className="text-xs text-brand">All →</Link>}>
-            {tasks.length === 0 ? <p className="text-sm text-muted">Nothing due. 🎉</p> : (
+          <Card icon={ListTodo} title={t("dash.myTasks")} actions={<Link href="/app/tasks" className="text-xs font-medium text-brand">{t("common.viewAll")} →</Link>}>
+            {tasks.length === 0 ? <p className="text-sm text-muted">{t("dash.nothingDue")}</p> : (
               <ul className="space-y-2">
-                {tasks.map((t) => (
-                  <li key={t.id} className="flex items-start gap-2 text-sm">
-                    <TaskCheck id={t.id} done={t.done} />
+                {tasks.map((task) => (
+                  <li key={task.id} className="flex items-start gap-2 text-sm">
+                    <TaskCheck id={task.id} done={task.done} />
                     <span className="min-w-0">
-                      <span>{t.title}</span>
+                      <span>{task.title}</span>
                       <span className="block text-xs text-muted">
-                        {t.lead && <Link href={`/app/leads/${t.lead.id}`} className="text-brand">{t.lead.name}</Link>} {t.dueAt && <>· due {timeAgo(t.dueAt)}</>}
+                        {task.lead && <Link href={`/app/leads/${task.lead.id}`} className="text-brand">{task.lead.name}</Link>} {task.dueAt && <>· {t("dash.due", { t: timeAgo(task.dueAt, loc) })}</>}
                       </span>
                     </span>
                   </li>
@@ -123,8 +133,8 @@ export default async function Dashboard() {
               </ul>
             )}
           </Card>
-          <Card title="Upcoming site visits">
-            {visits.length === 0 ? <p className="text-sm text-muted">No visits booked.</p> : (
+          <Card icon={CalendarCheck2} title={t("dash.upcomingVisitsTitle")}>
+            {visits.length === 0 ? <p className="text-sm text-muted">{t("dash.noVisits")}</p> : (
               <ul className="space-y-3 text-sm">
                 {visits.map((v) => (
                   <li key={v.id}>
@@ -135,12 +145,12 @@ export default async function Dashboard() {
               </ul>
             )}
           </Card>
-          <Card title="Live activity">
+          <Card icon={Activity} title={t("dash.activity")}>
             <ul className="space-y-3 text-sm">
               {activity.map((a) => (
                 <li key={a.id}>
                   <div>{a.title}</div>
-                  <div className="text-xs text-muted">{a.lead && <Link href={`/app/leads/${a.lead.id}`} className="text-brand">{a.lead.name}</Link>} · {timeAgo(a.createdAt)}</div>
+                  <div className="text-xs text-muted">{a.lead && <Link href={`/app/leads/${a.lead.id}`} className="text-brand">{a.lead.name}</Link>} · {timeAgo(a.createdAt, loc)}</div>
                 </li>
               ))}
             </ul>

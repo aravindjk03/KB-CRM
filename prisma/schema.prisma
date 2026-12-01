@@ -82,7 +82,7 @@ model Organization {
   subscriptionStatus   String?
   currency             String    @default("INR")
   timezone             String    @default("Asia/Kolkata")
-  brandColor           String    @default("#4f46e5")
+  brandColor           String    @default("#1d4ed8")
   logoUrl              String?
   // Automation + AI configuration (see lib/settings.ts for shape)
   settings             Json      @default("{}")
@@ -173,7 +173,7 @@ model Lead {
   referredById   String?
   referredBy     Lead?        @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
   referrals      Lead[]       @relation("Referrals")
-  referralCode   String       @unique @default(cuid())
+  referralCode   String       @unique @default(dbgenerated("replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '')"))
   lostReason     String?
   dealValue      Int?
   lastContactedAt DateTime?
@@ -205,7 +205,7 @@ model PropertyOwner {
   name           String
   phone          String?
   email          String?
-  portalToken    String       @unique @default(cuid())
+  portalToken    String       @unique @default(dbgenerated("replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '')"))
   createdAt      DateTime     @default(now())
   properties     Property[]
 
@@ -437,7 +437,7 @@ model ChannelPartner {
   phone          String?
   email          String?
   commissionPct  Float        @default(1.0)
-  portalToken    String       @unique @default(cuid())
+  portalToken    String       @unique @default(dbgenerated("replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '')"))
   active         Boolean      @default(true)
   createdAt      DateTime     @default(now())
   leads          Lead[]
@@ -481,4 +481,11 @@ model Notification {
   createdAt      DateTime     @default(now())
 
   @@index([organizationId, userId, read])
+}
+
+// Fixed-window counters for rate limiting (works across multiple app instances).
+model RateLimit {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
 }

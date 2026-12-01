@@ -13,6 +13,16 @@ Every lead is called within 60 seconds, followed up on WhatsApp automatically, s
 | **Core CRM** | Leads, kanban pipeline, properties, duplicate merging, spam filter, auto-assignment by area/language/round-robin, tasks, inbox, calls with recordings and transcripts, site visits, roles (Owner/Admin/Manager/Agent/Telecaller), notifications |
 | **Product** | Multi-tenant SaaS, 14-day trial, Stripe plans and limits, per-tenant encrypted API keys (bring your own Twilio/AI), API keys, signed outgoing webhooks, branding |
 
+## Languages: English · हिन्दी · தமிழ்
+
+- **Staff UI:** every screen can be switched with the EN / हि / த control in the header. The choice is saved in a cookie; the first visit follows the browser language. Strings live in `src/i18n/{en,hi,ta}.ts`, and TypeScript fails the build if any key is missing in a language.
+- **Customers:** public pages and the enquiry form are translated, and the form asks for the customer's preferred language. That language then drives the welcome WhatsApp/SMS, missed-call, visit-reminder and feedback templates (`src/lib/locale.ts`). It also drives the **AI phone agent**, which uses `hi-IN` speech with the Polly.Aditi voice for Hindi and `ta-IN` with a Google Tamil voice for Tamil. The WhatsApp AI assistant replies in whatever language the customer writes in.
+- "Ask your data" accepts questions in any of the three languages.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for the full vulnerability assessment (13 findings, all fixed and re-tested) and `/security` in the app for the customer-facing summary.
+
 ## Quick start (local)
 
 ```bash
@@ -40,7 +50,8 @@ docker compose up -d --build    # postgres + web + worker
    - Messaging (number and WhatsApp sender) → `POST {APP_URL}/api/webhooks/twilio/message`
 3. **Email**: any SMTP URL plus `EMAIL_FROM`.
 4. **Facebook Lead Ads**: callback `{APP_URL}/api/webhooks/facebook?org=<slug>`, field `leadgen`.
-5. **Background jobs**: run `npm run worker`. On serverless hosts, call `GET /api/cron` every minute with `Authorization: Bearer $CRON_SECRET`.
+5. **Rate limits / proxies**: set `TRUSTED_PROXY_HOPS` (default 1) and `PUBLIC_LEADS_PER_HOUR` (default 60).
+6. **Background jobs**: run `npm run worker`. On serverless hosts, call `GET /api/cron` every minute with `Authorization: Bearer $CRON_SECRET`.
 
 `APP_URL` must be the public HTTPS URL, because Twilio signs webhooks against it.
 

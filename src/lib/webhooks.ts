@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { hmac } from "./crypto";
 import { enqueue } from "./jobs";
+import { assertPublicHttpsUrl } from "./net";
 
 export type WebhookEvent =
   | "lead.created"
@@ -23,6 +24,8 @@ export async function emitEvent(organizationId: string, event: WebhookEvent, dat
 export async function deliverWebhook(payload: { endpointId: string; event: string; data: unknown; at: string }) {
   const ep = await db.webhookEndpoint.findUnique({ where: { id: payload.endpointId } });
   if (!ep || !ep.active) return;
+  // Re-check at delivery time: DNS may have been changed to point at an internal address (DNS rebinding).
+  await assertPublicHttpsUrl(ep.url);
   const body = JSON.stringify({ event: payload.event, data: payload.data, sentAt: payload.at });
   const res = await fetch(ep.url, {
     method: "POST",
@@ -32,6 +35,7 @@ export async function deliverWebhook(payload: { endpointId: string; event: strin
       "X-PropPulse-Signature": `sha256=${hmac(ep.secret, body)}`,
     },
     body,
+    redirect: "manual",
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`Webhook ${ep.url} responded ${res.status}`);

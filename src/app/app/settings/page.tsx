@@ -6,26 +6,29 @@ import { appUrl, getSettings, secretStatus } from "@/lib/settings";
 import { PLANS, billingEnabled, planLimits, usage } from "@/lib/billing";
 import { CopyField } from "@/components/client";
 import { General, Integrations, Team, ApiKeys, Webhooks, Billing, MyProfile } from "./settings-client";
+import { getT } from "@/i18n/server";
+import type { Key } from "@/i18n";
 
 export const metadata = { title: "Settings" };
 
-const TABS = [
-  { id: "general", label: "General" },
-  { id: "integrations", label: "Integrations" },
-  { id: "team", label: "Team" },
-  { id: "developers", label: "Website & API" },
-  { id: "billing", label: "Plan & billing" },
+const TABS: { id: string; label: Key }[] = [
+  { id: "general", label: "settings.general" },
+  { id: "integrations", label: "settings.integrations" },
+  { id: "team", label: "settings.team" },
+  { id: "developers", label: "settings.developers" },
+  { id: "billing", label: "settings.billing" },
 ];
 
 export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ tab?: string; status?: string }> }) {
   const user = await requireUser();
+  const { t } = await getT();
   const org = user.organization;
   const { tab = "general", status } = await searchParams;
   const admin = isAdmin(user);
   if (!admin) {
     return (
       <>
-        <PageHeader title="Settings" />
+        <PageHeader title={t("settings.title")} />
         <MyProfile user={{ id: user.id, name: user.name, phone: user.phone, areas: user.areas, languages: user.languages }} />
       </>
     );
@@ -33,10 +36,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const s = getSettings(org);
   return (
     <>
-      <PageHeader title="Settings" />
-      <div className="mb-6 flex gap-1 overflow-x-auto border-b border-border">
-        {TABS.map((t) => (
-          <Link key={t.id} href={`?tab=${t.id}`} className={`shrink-0 border-b-2 px-3 py-2 text-sm ${tab === t.id ? "border-brand font-medium text-brand" : "border-transparent text-muted hover:text-foreground"}`}>{t.label}</Link>
+      <PageHeader title={t("settings.title")} />
+      <div className="-mt-4 mb-6 flex gap-1 overflow-x-auto border-b border-border">
+        {TABS.map((tb) => (
+          <Link key={tb.id} href={`?tab=${tb.id}`} className={`shrink-0 border-b-2 px-3 py-2 text-sm ${tab === tb.id ? "border-brand font-medium text-brand" : "border-transparent text-muted hover:text-foreground"}`}>{t(tb.label)}</Link>
         ))}
       </div>
       {tab === "general" && (

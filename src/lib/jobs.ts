@@ -85,6 +85,7 @@ export async function processDueJobs(limit = 20): Promise<number> {
 /** Schedules once-per-day jobs for every organization (idempotent via dedupeKey). */
 export async function scheduleDailyJobs() {
   const day = new Date().toISOString().slice(0, 10);
+  await (await import("./ratelimit")).sweepRateLimits();
   const orgs = await db.organization.findMany({ select: { id: true } });
   for (const o of orgs) {
     await enqueue(o.id, "revive_leads", {}, { dedupeKey: `revive:${o.id}:${day}` });

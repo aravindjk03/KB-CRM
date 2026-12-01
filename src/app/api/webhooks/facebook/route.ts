@@ -24,7 +24,8 @@ export async function POST(req: Request) {
   if (!org) return new Response("unknown org", { status: 404 });
   const raw = await req.text();
   const appSecret = process.env.FACEBOOK_APP_SECRET;
-  if (appSecret) {
+  if (!appSecret) return new Response("FACEBOOK_APP_SECRET not configured", { status: 503 });
+  {
     const sig = req.headers.get("x-hub-signature-256")?.replace("sha256=", "") || "";
     const expected = createHmac("sha256", appSecret).update(raw).digest("hex");
     if (sig.length !== expected.length || !timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return new Response("bad signature", { status: 401 });

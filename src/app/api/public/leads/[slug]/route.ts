@@ -3,12 +3,18 @@ import { CORS_HEADERS, errorResponse } from "@/lib/api";
 import { createLead, leadInput } from "@/lib/leads";
 import { HttpError } from "@/lib/errors";
 import { NextResponse } from "next/server";
+import { clientIp, rateLimit } from "@/lib/ratelimit";
+import { normalizePhone } from "@/lib/phone";
+import { notifyLeadOwner } from "@/lib/activity";
 
 /**
  * Public lead capture used by the embeddable widget, hosted form, property pages and referral links.
- * Rate-limited per IP in-memory (use your CDN/WAF for production-grade limits).
+ * Abuse controls (anyone on the internet can call this):
+ *  - per-IP limit (Postgres-backed, works across instances)
+ *  - per-phone-number limit, so one victim can't be submitted over and over
+ *  - per-agency velocity limit: beyond PUBLIC_LEADS_PER_HOUR the lead is still saved, but automated
+ *    calls/messages are held for human review — this stops "call bombing" / toll fraud.
  */
-const hits = new Map<string, { n: number; t: number }>();
 
 export function OPTIONS() {
   return new Response(null, { headers: CORS_HEADERS });
@@ -16,11 +22,8 @@ export function OPTIONS() {
 
 export async function POST(req: Request, ctx: { params: Promise<{ slug: string }> }) {
   try {
-    const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-    const now = Date.now();
-    const h = hits.get(ip);
-    if (h && now - h.t < 60_000 && h.n >= 10) throw new HttpError(429, "Too many submissions, try again shortly");
-    hits.set(ip, h && now - h.t < 60_000 ? { n: h.n + 1, t: h.t } : { n: 1, t: now });
+    const ip = clientIp(req);
+    await rateLimit(`public:ip:${ip}`, 5, 600);
 
     const org = await db.organization.findUnique({ where: { slug: (await ctx.params).slug } });
     if (!org) throw new HttpError(404, "Unknown agency");
@@ -35,7 +38,16 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
         input.source = "referral";
       }
     }
-    const res = await createLead(org, input, { referredById });
+    const phone = normalizePhone(input.phone);
+    if (phone) await rateLimit(`public:phone:${org.id}:${phone}`, 3, 86400);
+    const hourly = await rateLimit(`public:org:${org.id}`, Number.MAX_SAFE_INTEGER, 3600, { soft: true });
+    const limit = Number(process.env.PUBLIC_LEADS_PER_HOUR || 60);
+    const hold = hourly > limit;
+    if (hold) input.tags = [...(input.tags ?? []), "needs-review"];
+    const res = await createLead(org, input, { referredById, skipAutomation: hold });
+    if (hold && hourly === limit + 1) {
+      await notifyLeadOwner({ id: res.lead.id, organizationId: org.id, assignedToId: null }, "⚠️ Unusual spike in website enquiries", `More than ${limit} public enquiries in the last hour. Automatic calls/messages are paused for new ones until reviewed (tag: needs-review).`);
+    }
     if (referredById && !res.duplicate) {
       await db.activity.create({ data: { organizationId: org.id, leadId: referredById, type: "system", title: `Referred a new lead: ${res.lead.name}` } });
     }

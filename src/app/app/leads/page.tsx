@@ -3,18 +3,25 @@ import type { Prisma } from "@prisma/client";
 import { requireUser, leadScope, isManager } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader, StageBadge, ScoreBadge, Empty, Badge } from "@/components/ui";
-import { STAGES, STAGE_LABEL, money, timeAgo } from "@/lib/format";
+import { STAGES, money, timeAgo } from "@/lib/format";
+import { getT } from "@/i18n/server";
+import { LOCALE } from "@/i18n";
+import type { Key } from "@/i18n";
+import { Search, TrendingUp } from "lucide-react";
 import { NewLead, ImportLeads } from "./lead-forms";
+import { parseStage } from "@/lib/validators";
 
 export const metadata = { title: "Leads" };
 
 export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string; stage?: string; sort?: string; source?: string }> }) {
   const user = await requireUser();
+  const { t, lang } = await getT();
+  const loc = LOCALE[lang];
   const sp = await searchParams;
   const where: Prisma.LeadWhereInput = {
     ...leadScope(user),
     ...(sp.stage === "SPAM" ? { isSpam: true } : { isSpam: false }),
-    ...(sp.stage && sp.stage !== "SPAM" ? { stage: sp.stage as never } : {}),
+    ...(parseStage(sp.stage) ? { stage: parseStage(sp.stage) } : {}),
     ...(sp.source ? { source: { startsWith: sp.source } } : {}),
     ...(sp.q ? { AND: [{ OR: [{ name: { contains: sp.q, mode: "insensitive" } }, { phone: { contains: sp.q } }, { email: { contains: sp.q, mode: "insensitive" } }, { locations: { has: sp.q } }] }] } : {}),
   };
@@ -30,48 +37,48 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   };
   return (
     <>
-      <PageHeader title="Leads" subtitle={`${leads.length} shown`} actions={<>{isManager(user) && <ImportLeads />}<NewLead /></>} />
+      <PageHeader title={t("leads.title")} subtitle={t("leads.shown", { n: leads.length })} actions={<>{isManager(user) && <ImportLeads />}<NewLead /></>} />
       <form className="mb-4 flex flex-wrap gap-2">
-        <input name="q" defaultValue={sp.q} placeholder="Search name, phone, email, area…" className="input max-w-xs" />
+        <div className="relative w-full max-w-sm"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" /><input name="q" defaultValue={sp.q} placeholder={t("leads.searchPh")} className="input pl-9" /></div>
         {sp.stage && <input type="hidden" name="stage" value={sp.stage} />}
         <select name="sort" defaultValue={sp.sort} className="input w-auto">
-          <option value="">Newest first</option>
-          <option value="score">Highest score</option>
+          <option value="">{t("leads.newest")}</option>
+          <option value="score">{t("leads.highestScore")}</option>
         </select>
-        <button className="btn-secondary">Filter</button>
+        <button className="btn-secondary">{t("common.filter")}</button>
       </form>
-      <div className="mb-4 flex gap-1 overflow-x-auto pb-1">
-        <Link href={qs({ stage: undefined })} className={`btn shrink-0 ${!sp.stage ? "bg-brand text-white" : "btn-ghost"}`}>All</Link>
+      <div className="mb-4 flex gap-1 overflow-x-auto border-b border-border">
+        <Link href={qs({ stage: undefined })} className={`shrink-0 border-b-2 px-3 py-2 text-sm ${!sp.stage ? "border-brand font-medium text-brand" : "border-transparent text-muted hover:text-foreground"}`}>{t("common.all")}</Link>
         {[...STAGES, "SPAM"].map((s) => (
-          <Link key={s} href={qs({ stage: s })} className={`btn shrink-0 ${sp.stage === s ? "bg-brand text-white" : "btn-ghost"}`}>{STAGE_LABEL[s] ?? "Spam"}</Link>
+          <Link key={s} href={qs({ stage: s })} className={`shrink-0 border-b-2 px-3 py-2 text-sm ${sp.stage === s ? "border-brand font-medium text-brand" : "border-transparent text-muted hover:text-foreground"}`}>{t(`stage.${s}` as Key)}</Link>
         ))}
       </div>
       {leads.length === 0 ? (
-        <Empty>No leads match. Add one, import a CSV, or connect your website widget.</Empty>
+        <Empty>{t("leads.empty")}</Empty>
       ) : (
         <div className="card overflow-x-auto">
           <table className="w-full min-w-[800px] text-sm">
-            <thead className="border-b border-border text-left text-xs text-muted">
+            <thead className="border-b border-border bg-background/60 text-left text-[11px] font-semibold tracking-wide text-muted uppercase">
               <tr>
-                <th className="p-3">Lead</th><th className="p-3">Stage</th><th className="p-3">Score</th><th className="p-3">Looking for</th><th className="p-3">Source</th><th className="p-3">Agent</th><th className="p-3">Last contact</th>
+                <th className="px-4 py-3">{t("leads.colLead")}</th><th className="px-4 py-3">{t("leads.colStage")}</th><th className="px-4 py-3">{t("leads.colScore")}</th><th className="px-4 py-3">{t("leads.colLooking")}</th><th className="px-4 py-3">{t("leads.colSource")}</th><th className="px-4 py-3">{t("leads.colAgent")}</th><th className="px-4 py-3">{t("leads.colLastContact")}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {leads.map((l) => (
-                <tr key={l.id} className="hover:bg-background">
-                  <td className="p-3">
+                <tr key={l.id} className="transition hover:bg-background/70">
+                  <td className="px-4 py-3">
                     <Link href={`/app/leads/${l.id}`} className="font-medium hover:text-brand">{l.name}</Link>
                     <div className="text-xs text-muted">{l.phoneNormalized ?? l.phone ?? l.email}</div>
                   </td>
-                  <td className="p-3"><StageBadge stage={l.stage} /></td>
-                  <td className="p-3"><ScoreBadge score={l.score} />{l.heatScore >= 3 && <span className="ml-1" title="Actively opening links">📈</span>}</td>
-                  <td className="p-3 text-xs">
-                    {[l.intent, l.bedrooms ? `${l.bedrooms}BHK` : null, l.locations.slice(0, 2).join(", ")].filter(Boolean).join(" · ")}
+                  <td className="px-4 py-3"><StageBadge stage={l.stage} /></td>
+                  <td className="px-4 py-3"><ScoreBadge score={l.score} />{l.heatScore >= 3 && <TrendingUp className="ml-1 inline h-3.5 w-3.5 text-emerald-600" />}</td>
+                  <td className="px-4 py-3 text-xs">
+                    {[l.intent ? t(`intent.${l.intent}` as Key) : null, l.bedrooms ? `${l.bedrooms}BHK` : null, l.locations.slice(0, 2).join(", ")].filter(Boolean).join(" · ")}
                     {l.budgetMax ? <div className="text-muted">≤ {money(l.budgetMax, user.organization.currency)}</div> : null}
                   </td>
-                  <td className="p-3"><Badge>{l.source}</Badge></td>
-                  <td className="p-3 text-xs">{l.assignedTo?.name ?? <span className="text-muted">Unassigned</span>}</td>
-                  <td className="p-3 text-xs text-muted">{timeAgo(l.lastContactedAt)}</td>
+                  <td className="px-4 py-3"><Badge>{l.source}</Badge></td>
+                  <td className="px-4 py-3 text-xs">{l.assignedTo?.name ?? <span className="text-muted">{t("common.unassigned")}</span>}</td>
+                  <td className="px-4 py-3 text-xs text-muted">{l.lastContactedAt ? timeAgo(l.lastContactedAt, loc) : t("common.never")}</td>
                 </tr>
               ))}
             </tbody>

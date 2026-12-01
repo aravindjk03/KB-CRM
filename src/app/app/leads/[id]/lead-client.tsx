@@ -3,26 +3,30 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, ActionButton, ErrorText, Modal } from "@/components/client";
-import { STAGES, STAGE_LABEL } from "@/lib/format";
+import { STAGES } from "@/lib/format";
+import { useT } from "@/i18n/client";
+import type { Key } from "@/i18n";
+import { Bot, CalendarPlus, Mail, MessageCircle, Mic, PhoneCall, Send, Sparkles, Square } from "lucide-react";
 
 type LeadLite = { id: string; name: string; phone: string | null; email: string | null };
 
 export function LeadActions({ lead }: { lead: LeadLite }) {
+  const { t } = useT();
   const [composer, setComposer] = useState(false);
   const [visit, setVisit] = useState(false);
   return (
     <div className="flex flex-wrap gap-2">
-      <ActionButton className="btn-primary" action={() => api(`/api/leads/${lead.id}/call`, "POST", { mode: "ai" })} confirm={`Start an AI qualification call to ${lead.name} now?`}>
-        🤖 AI call
+      <ActionButton className="btn-primary" action={() => api(`/api/leads/${lead.id}/call`, "POST", { mode: "ai" })} confirm={t("lead.aiCallConfirm")}>
+        <Bot className="h-4 w-4" />{t("lead.aiCall")}
       </ActionButton>
-      <ActionButton action={() => api(`/api/leads/${lead.id}/call`, "POST", { mode: "bridge" })} confirm="We'll ring your phone first, then connect you to the lead. Continue?">
-        📞 Click-to-call
+      <ActionButton action={() => api(`/api/leads/${lead.id}/call`, "POST", { mode: "bridge" })} confirm={t("lead.clickToCallConfirm")}>
+        <PhoneCall className="h-4 w-4" />{t("lead.clickToCall")}
       </ActionButton>
       {lead.phone && (
-        <a className="btn-secondary" href={`https://wa.me/${lead.phone.replace(/\D/g, "")}`} target="_blank" rel="noreferrer">WhatsApp app ↗</a>
+        <a className="btn-secondary" href={`https://wa.me/${lead.phone.replace(/\D/g, "")}`} target="_blank" rel="noreferrer"><MessageCircle className="h-4 w-4" />{t("lead.whatsappApp")} ↗</a>
       )}
-      <button className="btn-secondary" onClick={() => setComposer(true)}>✉️ Message</button>
-      <button className="btn-secondary" onClick={() => setVisit(true)}>📅 Book visit</button>
+      <button className="btn-secondary" onClick={() => setComposer(true)}><Mail className="h-4 w-4" />{t("lead.message")}</button>
+      <button className="btn-secondary" onClick={() => setVisit(true)}><CalendarPlus className="h-4 w-4" />{t("lead.bookVisit")}</button>
       <Composer open={composer} onClose={() => setComposer(false)} lead={lead} />
       <VisitForm open={visit} onClose={() => setVisit(false)} leadId={lead.id} />
     </div>
@@ -30,6 +34,7 @@ export function LeadActions({ lead }: { lead: LeadLite }) {
 }
 
 function Composer({ open, onClose, lead }: { open: boolean; onClose: () => void; lead: LeadLite }) {
+  const { t } = useT();
   const router = useRouter();
   const [channel, setChannel] = useState<"WHATSAPP" | "SMS" | "EMAIL">("WHATSAPP");
   const [subject, setSubject] = useState("");
@@ -38,7 +43,7 @@ function Composer({ open, onClose, lead }: { open: boolean; onClose: () => void;
   const [busy, setBusy] = useState<"draft" | "send" | null>(null);
   const [err, setErr] = useState<string | null>(null);
   return (
-    <Modal open={open} onClose={onClose} title={`Message ${lead.name}`}>
+    <Modal open={open} onClose={onClose} title={t("lead.msgTitle", { name: lead.name })}>
       <div className="space-y-3">
         <div className="flex gap-1">
           {(["WHATSAPP", "SMS", "EMAIL"] as const).map((c) => (
@@ -46,9 +51,9 @@ function Composer({ open, onClose, lead }: { open: boolean; onClose: () => void;
           ))}
         </div>
         {channel === "EMAIL" && <input className="input" placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />}
-        <textarea className="input" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="Type your message…" />
+        <textarea className="input" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("lead.msgPh")} />
         <div className="flex gap-2">
-          <input className="input" placeholder="Goal for AI draft (optional), e.g. book a Saturday visit" value={goal} onChange={(e) => setGoal(e.target.value)} />
+          <input className="input" placeholder={t("lead.goalPh")} value={goal} onChange={(e) => setGoal(e.target.value)} />
           <button
             className="btn-secondary shrink-0"
             disabled={busy !== null}
@@ -65,7 +70,7 @@ function Composer({ open, onClose, lead }: { open: boolean; onClose: () => void;
               }
             }}
           >
-            {busy === "draft" ? "Drafting…" : "✨ AI draft"}
+            <Sparkles className="h-4 w-4" />{busy === "draft" ? t("lead.drafting") : t("lead.aiDraft")}
           </button>
         </div>
         <ErrorText error={err} />
@@ -87,7 +92,7 @@ function Composer({ open, onClose, lead }: { open: boolean; onClose: () => void;
             }
           }}
         >
-          {busy === "send" ? "Sending…" : "Send"}
+          <Send className="h-4 w-4" />{busy === "send" ? t("lead.sending") : t("common.send")}
         </button>
       </div>
     </Modal>
@@ -95,6 +100,7 @@ function Composer({ open, onClose, lead }: { open: boolean; onClose: () => void;
 }
 
 function VisitForm({ open, onClose, leadId }: { open: boolean; onClose: () => void; leadId: string }) {
+  const { t } = useT();
   const router = useRouter();
   const [when, setWhen] = useState("");
   const [propertyId, setPropertyId] = useState("");
@@ -104,7 +110,7 @@ function VisitForm({ open, onClose, leadId }: { open: boolean; onClose: () => vo
     if (open && !props.length) api<{ properties: { id: string; title: string }[] }>("/api/properties", "GET").then((r) => setProps(r.properties)).catch(() => {});
   }, [open, props.length]);
   return (
-    <Modal open={open} onClose={onClose} title="Book a site visit">
+    <Modal open={open} onClose={onClose} title={t("lead.visitTitle")}>
       <form
         className="space-y-3"
         onSubmit={async (e) => {
@@ -118,17 +124,17 @@ function VisitForm({ open, onClose, leadId }: { open: boolean; onClose: () => vo
           }
         }}
       >
-        <div><label className="label">Date & time</label><input type="datetime-local" required className="input" value={when} onChange={(e) => setWhen(e.target.value)} /></div>
+        <div><label className="label">{t("lead.visitWhen")}</label><input type="datetime-local" required className="input" value={when} onChange={(e) => setWhen(e.target.value)} /></div>
         <div>
-          <label className="label">Property</label>
+          <label className="label">{t("lead.visitProperty")}</label>
           <select className="input" value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
-            <option value="">— General consultation —</option>
+            <option value="">{t("lead.visitGeneral")}</option>
             {props.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
           </select>
         </div>
-        <p className="text-xs text-muted">The lead gets a WhatsApp confirmation, a reminder before the visit, and a feedback request after.</p>
+        <p className="text-xs text-muted">{t("lead.visitHint")}</p>
         <ErrorText error={err} />
-        <button className="btn-primary w-full">Book visit</button>
+        <button className="btn-primary w-full">{t("lead.bookVisit")}</button>
       </form>
     </Modal>
   );
@@ -138,6 +144,7 @@ type SpeechRec = { lang: string; continuous: boolean; interimResults: boolean; s
 
 /** Notes, with voice dictation → AI extracts budget/area/stage/tasks into the CRM. */
 export function NoteBox({ leadId }: { leadId: string }) {
+  const { t } = useT();
   const router = useRouter();
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
@@ -176,7 +183,7 @@ export function NoteBox({ leadId }: { leadId: string }) {
     try {
       if (ai) {
         const r = await api<{ tasks: unknown[] }>(`/api/leads/${leadId}/voice-note`, "POST", { text });
-        setInfo(`AI updated the lead${r.tasks.length ? ` and created ${r.tasks.length} task(s)` : ""}.`);
+        setInfo(`${t("lead.aiUpdated")}${r.tasks.length ? ` (+${r.tasks.length} ${t("lead.tasks").toLowerCase()})` : ""}`);
       } else await api(`/api/leads/${leadId}/notes`, "POST", { text });
       setText("");
       router.refresh();
@@ -189,12 +196,12 @@ export function NoteBox({ leadId }: { leadId: string }) {
 
   return (
     <section className="card p-4">
-      <textarea className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder='Add a note — or tap 🎙️ and say: "Met him today, budget 90 lakhs, wants 3BHK in Whitefield, call back Friday 5pm"' />
+      <textarea className="input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("lead.notePh")} />
       <div className="mt-2 flex flex-wrap gap-2">
-        <button className={listening ? "btn-danger" : "btn-secondary"} onClick={toggleMic}>{listening ? "■ Stop" : "🎙️ Dictate"}</button>
-        <button className="btn-secondary" disabled={!text.trim() || busy} onClick={() => save(false)}>Save note</button>
+        <button className={listening ? "btn-danger" : "btn-secondary"} onClick={toggleMic}>{listening ? <><Square className="h-3.5 w-3.5" />{t("lead.stop")}</> : <><Mic className="h-4 w-4" />{t("lead.dictate")}</>}</button>
+        <button className="btn-secondary" disabled={!text.trim() || busy} onClick={() => save(false)}>{t("lead.saveNote")}</button>
         <button className="btn-primary" disabled={!text.trim() || busy} onClick={() => save(true)} title="AI reads the note and updates budget, areas, stage and creates follow-up tasks">
-          {busy ? "Working…" : "✨ Save & update CRM with AI"}
+          <Sparkles className="h-4 w-4" />{busy ? t("common.working") : t("lead.saveAi")}
         </button>
       </div>
       {info && <p className="mt-2 text-sm text-emerald-600">{info}</p>}
@@ -226,12 +233,13 @@ type FullLead = {
 };
 
 export function LeadEditor({ lead, agents, currency }: { lead: FullLead; agents: { id: string; name: string }[]; currency: string }) {
+  const { t } = useT();
   const router = useRouter();
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   return (
     <section className="card p-5">
-      <h2 className="mb-3 text-sm font-semibold">Requirements & details</h2>
+      <h2 className="mb-4 text-sm font-semibold">{t("lead.requirements")}</h2>
       <form
         className="grid grid-cols-2 gap-3"
         onSubmit={async (e) => {
@@ -240,9 +248,9 @@ export function LeadEditor({ lead, agents, currency }: { lead: FullLead; agents:
           const num = (k: string) => (f.get(k) ? Number(f.get(k)) : null);
           const stage = String(f.get("stage"));
           const extra: Record<string, unknown> = {};
-          if (stage !== lead.stage && stage === "CLOSED_LOST") extra.lostReason = window.prompt("Why was it lost?") || "not specified";
+          if (stage !== lead.stage && stage === "CLOSED_LOST") extra.lostReason = window.prompt(t("pipeline.lostWhy")) || "not specified";
           if (stage !== lead.stage && (stage === "CLOSED_WON" || stage === "BOOKED")) {
-            const v = window.prompt(`Deal value (${currency})?`, String(lead.budgetMax ?? ""));
+            const v = window.prompt(`${t("pipeline.dealValue")} (${currency})`, String(lead.budgetMax ?? ""));
             if (v) extra.dealValue = Number(v.replace(/\D/g, ""));
           }
           setErr(null);
@@ -276,47 +284,48 @@ export function LeadEditor({ lead, agents, currency }: { lead: FullLead; agents:
           }
         }}
       >
-        <div className="col-span-2"><label className="label">Name</label><input name="name" defaultValue={lead.name} className="input" /></div>
-        <div><label className="label">Phone</label><input name="phone" defaultValue={lead.phone ?? ""} className="input" /></div>
-        <div><label className="label">Email</label><input name="email" defaultValue={lead.email ?? ""} className="input" /></div>
+        <div className="col-span-2"><label className="label">{t("leads.fName")}</label><input name="name" defaultValue={lead.name} className="input" /></div>
+        <div><label className="label">{t("leads.fPhone")}</label><input name="phone" defaultValue={lead.phone ?? ""} className="input" /></div>
+        <div><label className="label">{t("leads.fEmail")}</label><input name="email" defaultValue={lead.email ?? ""} className="input" /></div>
         <div>
-          <label className="label">Stage</label>
-          <select name="stage" defaultValue={lead.stage} className="input">{STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}</select>
+          <label className="label">{t("leads.colStage")}</label>
+          <select name="stage" defaultValue={lead.stage} className="input">{STAGES.map((s) => <option key={s} value={s}>{t(`stage.${s}` as Key)}</option>)}</select>
         </div>
         <div>
-          <label className="label">Intent</label>
-          <select name="intent" defaultValue={lead.intent ?? ""} className="input"><option value="">—</option><option value="buy">Buy</option><option value="rent">Rent</option><option value="sell">Sell</option><option value="invest">Invest</option></select>
+          <label className="label">{t("leads.fIntent")}</label>
+          <select name="intent" defaultValue={lead.intent ?? ""} className="input"><option value="">—</option>{(["buy", "rent", "sell", "invest"] as const).map((i) => <option key={i} value={i}>{t(`intent.${i}`)}</option>)}</select>
         </div>
-        <div><label className="label">Min budget</label><input name="budgetMin" type="number" defaultValue={lead.budgetMin ?? ""} className="input" /></div>
-        <div><label className="label">Max budget</label><input name="budgetMax" type="number" defaultValue={lead.budgetMax ?? ""} className="input" /></div>
-        <div className="col-span-2"><label className="label">Areas (comma separated)</label><input name="locations" defaultValue={lead.locations.join(", ")} className="input" /></div>
-        <div><label className="label">Types</label><input name="propertyTypes" defaultValue={lead.propertyTypes.join(", ")} className="input" placeholder="apartment, villa" /></div>
-        <div><label className="label">Bedrooms</label><input name="bedrooms" type="number" defaultValue={lead.bedrooms ?? ""} className="input" /></div>
-        <div><label className="label">Timeline</label><input name="timeline" defaultValue={lead.timeline ?? ""} className="input" /></div>
+        <div><label className="label">{t("leads.fBudgetMin")}</label><input name="budgetMin" type="number" defaultValue={lead.budgetMin ?? ""} className="input" /></div>
+        <div><label className="label">{t("leads.fBudgetMax")}</label><input name="budgetMax" type="number" defaultValue={lead.budgetMax ?? ""} className="input" /></div>
+        <div className="col-span-2"><label className="label">{t("leads.fAreas")}</label><input name="locations" defaultValue={lead.locations.join(", ")} className="input" /></div>
+        <div><label className="label">{t("leads.fTypes")}</label><input name="propertyTypes" defaultValue={lead.propertyTypes.join(", ")} className="input" placeholder="apartment, villa" /></div>
+        <div><label className="label">{t("leads.fBedrooms")}</label><input name="bedrooms" type="number" defaultValue={lead.bedrooms ?? ""} className="input" /></div>
+        <div><label className="label">{t("leads.fTimeline")}</label><input name="timeline" defaultValue={lead.timeline ?? ""} className="input" /></div>
         <div>
-          <label className="label">Home loan?</label>
-          <select name="needsLoan" defaultValue={lead.needsLoan == null ? "" : lead.needsLoan ? "yes" : "no"} className="input"><option value="">Unknown</option><option value="yes">Yes</option><option value="no">No</option></select>
+          <label className="label">{t("leads.fLoan")}</label>
+          <select name="needsLoan" defaultValue={lead.needsLoan == null ? "" : lead.needsLoan ? "yes" : "no"} className="input"><option value="">{t("common.unknown")}</option><option value="yes">{t("common.yes")}</option><option value="no">{t("common.no")}</option></select>
         </div>
-        <div className="col-span-2"><label className="label">Next follow-up</label><input name="nextFollowUpAt" type="datetime-local" defaultValue={lead.nextFollowUpAt ? lead.nextFollowUpAt.slice(0, 16) : ""} className="input" /></div>
+        <div className="col-span-2"><label className="label">{t("leads.fFollowUp")}</label><input name="nextFollowUpAt" type="datetime-local" defaultValue={lead.nextFollowUpAt ? lead.nextFollowUpAt.slice(0, 16) : ""} className="input" /></div>
         {agents.length > 0 && (
           <div className="col-span-2">
-            <label className="label">Assigned agent</label>
-            <select name="assignedToId" defaultValue={lead.assignedToId ?? ""} className="input"><option value="">Unassigned</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+            <label className="label">{t("leads.fAgent")}</label>
+            <select name="assignedToId" defaultValue={lead.assignedToId ?? ""} className="input"><option value="">{t("common.unassigned")}</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
           </div>
         )}
         <div className="col-span-2 grid grid-cols-2 gap-1 text-sm">
-          <label className="flex items-center gap-2"><input type="checkbox" name="consentCall" defaultChecked={lead.consentCall} /> OK to call</label>
-          <label className="flex items-center gap-2"><input type="checkbox" name="consentWhatsapp" defaultChecked={lead.consentWhatsapp} /> OK to WhatsApp</label>
-          <label className="flex items-center gap-2"><input type="checkbox" name="doNotContact" defaultChecked={lead.doNotContact} /> Do not contact</label>
-          <label className="flex items-center gap-2"><input type="checkbox" name="isSpam" defaultChecked={lead.isSpam} /> Spam</label>
+          <label className="flex items-center gap-2"><input type="checkbox" name="consentCall" defaultChecked={lead.consentCall} /> {t("leads.okCall")}</label>
+          <label className="flex items-center gap-2"><input type="checkbox" name="consentWhatsapp" defaultChecked={lead.consentWhatsapp} /> {t("leads.okWhatsapp")}</label>
+          <label className="flex items-center gap-2"><input type="checkbox" name="doNotContact" defaultChecked={lead.doNotContact} /> {t("leads.dnc")}</label>
+          <label className="flex items-center gap-2"><input type="checkbox" name="isSpam" defaultChecked={lead.isSpam} /> {t("leads.spam")}</label>
         </div>
-        <div className="col-span-2"><ErrorText error={err} /><button className="btn-primary w-full">{saved ? "Saved ✔" : "Save"}</button></div>
+        <div className="col-span-2"><ErrorText error={err} /><button className="btn-primary w-full">{saved ? t("common.saved") : t("common.save")}</button></div>
       </form>
     </section>
   );
 }
 
 export function ShareProperty({ leadId, properties }: { leadId: string; properties: { id: string; title: string }[] }) {
+  const { t } = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pid, setPid] = useState("");
@@ -324,13 +333,13 @@ export function ShareProperty({ leadId, properties }: { leadId: string; properti
   const [err, setErr] = useState<string | null>(null);
   return (
     <>
-      <button className="text-xs text-brand" onClick={() => setOpen(true)}>Send property →</button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Send a property on WhatsApp">
+      <button className="text-xs font-medium text-brand" onClick={() => setOpen(true)}>{t("lead.sendProperty")} →</button>
+      <Modal open={open} onClose={() => setOpen(false)} title={t("lead.shareTitle")}>
         <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
-          <option value="">Choose a property…</option>
+          <option value="">{t("lead.shareChoose")}</option>
           {properties.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
         </select>
-        <p className="mt-2 text-xs text-muted">A personal tracked link is created so you&apos;ll know when they open it.</p>
+        <p className="mt-2 text-xs text-muted">{t("lead.shareHint")}</p>
         <ErrorText error={err} />
         {result && <p className="mt-2 break-all text-sm">{result}</p>}
         <button
@@ -347,7 +356,7 @@ export function ShareProperty({ leadId, properties }: { leadId: string; properti
             }
           }}
         >
-          Send
+          {t("common.send")}
         </button>
       </Modal>
     </>

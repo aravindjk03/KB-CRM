@@ -3,6 +3,7 @@ import { route, body, json, HttpError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { emitEvent } from "@/lib/webhooks";
+import { isManager, leadScope } from "@/lib/auth";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -15,7 +16,10 @@ export const PATCH = route("user", async (req, user, ctx: Ctx) => {
     rating: z.number().int().min(1).max(5).optional(),
     scheduledAt: z.string().datetime({ offset: true }).optional(),
   }));
-  const v = await db.siteVisit.findFirst({ where: { id: (await ctx.params).id, organizationId: user.organizationId }, include: { lead: true } });
+  const v = await db.siteVisit.findFirst({
+    where: { id: (await ctx.params).id, organizationId: user.organizationId, ...(isManager(user) ? {} : { OR: [{ agentId: user.id }, { lead: leadScope(user) }] }) },
+    include: { lead: true },
+  });
   if (!v) throw new HttpError(404, "Visit not found");
   const updated = await db.siteVisit.update({
     where: { id: v.id },

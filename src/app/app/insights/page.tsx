@@ -4,11 +4,14 @@ import { db } from "@/lib/db";
 import { Card, PageHeader } from "@/components/ui";
 import { daysAgo, money } from "@/lib/format";
 import { AskData } from "./ask";
+import { getT } from "@/i18n/server";
+import { BarChart3, Trophy, TrendingDown } from "lucide-react";
 
 export const metadata = { title: "AI insights" };
 
 export default async function InsightsPage() {
   const user = await requireUser();
+  const { t } = await getT();
   if (!isManager(user)) redirect("/app");
   const org = user.organization;
   const since = daysAgo(90);
@@ -42,13 +45,13 @@ export default async function InsightsPage() {
   const medals = ["🥇", "🥈", "🥉"];
   return (
     <>
-      <PageHeader title="AI insights" subtitle="Last 90 days. Ask anything about your business in plain English." />
+      <PageHeader title={t("insights.title")} subtitle={t("insights.subtitle")} />
       <AskData />
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card title="🏆 Agent leaderboard">
+        <Card icon={Trophy} title={t("insights.leaderboard")}>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
-              <thead className="text-left text-xs text-muted"><tr><th className="py-2">Agent</th><th>Leads</th><th>Calls</th><th>Visits</th><th>Wins</th><th>Conv.</th><th className="text-right">Revenue</th></tr></thead>
+              <thead className="text-left text-[11px] font-semibold tracking-wide text-muted uppercase"><tr><th className="py-2">{t("insights.colAgent")}</th><th>{t("insights.colLeads")}</th><th>{t("insights.colCalls")}</th><th>{t("insights.colVisits")}</th><th>{t("insights.colWins")}</th><th>{t("insights.colConv")}</th><th className="text-right">{t("insights.colRevenue")}</th></tr></thead>
               <tbody className="divide-y divide-border">
                 {board.map((a, i) => (
                   <tr key={a.id}><td className="py-2 font-medium">{medals[i] ?? ""} {a.name}</td><td>{a.leads}</td><td>{a.calls}</td><td>{a.visits}</td><td>{a.wins}</td><td>{a.conv}%</td><td className="text-right">{money(a.revenue, org.currency)}</td></tr>
@@ -58,9 +61,9 @@ export default async function InsightsPage() {
           </div>
           <p className="mt-3 text-xs text-muted">Points (for gamified incentives): {board.map((a) => `${a.name.split(" ")[0]} ${a.points}`).join(" · ")}</p>
         </Card>
-        <Card title="📊 Lead sources: which ones actually close">
+        <Card icon={BarChart3} title={t("insights.sources")}>
           <table className="w-full text-sm">
-            <thead className="text-left text-xs text-muted"><tr><th className="py-2">Source</th><th>Leads</th><th>Won</th><th>Conv.</th><th className="text-right">Revenue</th></tr></thead>
+            <thead className="text-left text-[11px] font-semibold tracking-wide text-muted uppercase"><tr><th className="py-2">{t("leads.colSource")}</th><th>{t("insights.colLeads")}</th><th>{t("insights.colWins")}</th><th>{t("insights.colConv")}</th><th className="text-right">{t("insights.colRevenue")}</th></tr></thead>
             <tbody className="divide-y divide-border">
               {[...sources.entries()].sort((a, b) => b[1].revenue - a[1].revenue || b[1].leads - a[1].leads).map(([k, s]) => (
                 <tr key={k}><td className="py-2">{k}</td><td>{s.leads}</td><td>{s.wins}</td><td>{s.leads ? Math.round((s.wins / s.leads) * 100) : 0}%</td><td className="text-right">{money(s.revenue, org.currency)}</td></tr>
@@ -68,8 +71,8 @@ export default async function InsightsPage() {
             </tbody>
           </table>
         </Card>
-        <Card title="Why deals are lost">
-          {lost.size === 0 ? <p className="text-sm text-muted">No lost deals recorded.</p> : (
+        <Card icon={TrendingDown} title={t("insights.lost")}>
+          {lost.size === 0 ? <p className="text-sm text-muted">{t("insights.noLost")}</p> : (
             <ul className="space-y-2 text-sm">{[...lost.entries()].sort((a, b) => b[1] - a[1]).map(([r, n]) => <li key={r} className="flex justify-between"><span>{r}</span><b>{n}</b></li>)}</ul>
           )}
         </Card>

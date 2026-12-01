@@ -12,7 +12,8 @@ export function OPTIONS() {
 export async function GET(req: Request) {
   try {
     const org = await orgFromApiKey(req);
-    const status = new URL(req.url).searchParams.get("status");
+    const s = new URL(req.url).searchParams.get("status");
+    const status = s && ["AVAILABLE", "ON_HOLD", "SOLD", "RENTED", "DRAFT"].includes(s) ? s : null;
     const data = await db.property.findMany({ where: { organizationId: org.id, ...(status ? { status: status as never } : {}) }, orderBy: { updatedAt: "desc" }, take: 500 });
     return json({ data });
   } catch (e) {

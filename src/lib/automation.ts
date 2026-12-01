@@ -12,6 +12,7 @@ import { assistantReply, dailyBriefing, personalize } from "./ai-features";
 import { aiConfigured } from "./ai";
 import { deliverWebhook } from "./webhooks";
 import { twilioConfigured } from "./providers/twilio";
+import { templateFor } from "./locale";
 import { formatWhen } from "./visits";
 
 type Handler = (payload: Record<string, unknown>, organizationId: string) => Promise<void>;
@@ -36,8 +37,8 @@ const welcome: Handler = async (p, orgId) => {
   const s = getSettings(org);
   const link = await trackedLink(org, { leadId: lead.id, kind: "listings" });
   const v = vars(org, lead, { link });
-  if (s.automation.welcomeWhatsapp) await sendToLead(org, lead, "WHATSAPP", fill(s.templates.welcomeWhatsapp, v));
-  if (s.automation.welcomeSms) await sendToLead(org, lead, "SMS", fill(s.templates.welcomeSms, v));
+  if (s.automation.welcomeWhatsapp) await sendToLead(org, lead, "WHATSAPP", fill(templateFor(org, lead, "welcomeWhatsapp"), v));
+  if (s.automation.welcomeSms) await sendToLead(org, lead, "SMS", fill(templateFor(org, lead, "welcomeSms"), v));
   if (s.automation.welcomeEmail && lead.email)
     await sendToLead(org, lead, "EMAIL", fill(s.templates.welcomeEmailBody, v), { subject: fill(s.templates.welcomeEmailSubject, v) });
 };
@@ -63,7 +64,7 @@ const missedCallMessage: Handler = async (p, orgId) => {
   const { org, lead } = await load(orgId, p.leadId);
   if (!lead) return;
   const link = await trackedLink(org, { leadId: lead.id, kind: "listings" });
-  await sendToLead(org, lead, "WHATSAPP", fill(getSettings(org).templates.missedCall, vars(org, lead, { link })));
+  await sendToLead(org, lead, "WHATSAPP", fill(templateFor(org, lead, "missedCall"), vars(org, lead, { link })));
 };
 
 /** Finds best properties for a new lead and stores them as suggestions. */
@@ -215,7 +216,7 @@ const visitReminder: Handler = async (p, orgId) => {
     org,
     v.lead,
     "WHATSAPP",
-    fill(getSettings(org).templates.visitReminder, {
+    fill(templateFor(org, v.lead, "visitReminder"), {
       name: v.lead.name,
       property: v.property?.title ?? "your property",
       time: formatWhen(v.scheduledAt, org.timezone),
@@ -232,7 +233,7 @@ const visitFeedback: Handler = async (p, orgId) => {
     org,
     v.lead,
     "WHATSAPP",
-    fill(getSettings(org).templates.visitFeedback, {
+    fill(templateFor(org, v.lead, "visitFeedback"), {
       name: v.lead.name.split(" ")[0],
       property: v.property?.title ?? "the property",
       link: appUrl(`/v/${v.id}`),

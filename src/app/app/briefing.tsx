@@ -2,25 +2,28 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Sparkles } from "lucide-react";
 import { api } from "@/components/client";
+import { useT } from "@/i18n/client";
 
 type Briefing = { headline: string; priorities: { leadId: string; name?: string; action: string; why: string }[] };
 
 export function Briefing({ aiReady }: { aiReady: boolean }) {
+  const { t } = useT();
   const [data, setData] = useState<Briefing | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   return (
-    <section className="card bg-gradient-to-br from-brand/10 to-transparent p-5">
+    <section className="card overflow-hidden border-l-4 border-l-[var(--brand)] p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold">✨ AI daily briefing</h2>
-          <p className="text-xs text-muted">Your leads, ranked by who to call first and why.</p>
+          <h2 className="flex items-center gap-2 text-sm font-semibold"><Sparkles className="h-4 w-4 text-brand" />{t("dash.briefingTitle")}</h2>
+          <p className="text-xs text-muted">{t("dash.briefingSub")}</p>
         </div>
         <button
           className="btn-primary"
           disabled={busy || !aiReady}
-          title={aiReady ? "" : "Connect AI in Settings → Integrations"}
+          title={aiReady ? "" : t("dash.connectAi")}
           onClick={async () => {
             setBusy(true);
             setErr(null);
@@ -33,10 +36,10 @@ export function Briefing({ aiReady }: { aiReady: boolean }) {
             }
           }}
         >
-          {busy ? "Thinking…" : data ? "Refresh" : "Plan my day"}
+          {busy ? t("dash.thinking") : data ? t("dash.refresh") : t("dash.planDay")}
         </button>
       </div>
-      {!aiReady && <p className="mt-3 text-xs text-muted">Connect an Anthropic API key in <Link className="text-brand" href="/app/settings?tab=integrations">Settings → Integrations</Link> to enable AI features.</p>}
+      {!aiReady && <p className="mt-3 text-xs text-muted"><Link className="text-brand" href="/app/settings?tab=integrations">{t("dash.connectAi")}</Link></p>}
       {err && <p className="mt-3 text-sm text-red-600">{err}</p>}
       {data && (
         <div className="mt-4">

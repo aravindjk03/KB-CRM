@@ -2,11 +2,13 @@ import { requireUser, leadScope } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/components/ui";
 import { Board } from "./board";
+import { getT } from "@/i18n/server";
 
 export const metadata = { title: "Pipeline" };
 
 export default async function PipelinePage() {
   const user = await requireUser();
+  const { t } = await getT();
   const leads = await db.lead.findMany({
     where: { ...leadScope(user), isSpam: false },
     orderBy: { score: "desc" },
@@ -15,7 +17,7 @@ export default async function PipelinePage() {
   });
   return (
     <>
-      <PageHeader title="Pipeline" subtitle="Drag cards between stages. Moving to Won asks for the deal value." />
+      <PageHeader title={t("pipeline.title")} subtitle={t("pipeline.subtitle")} />
       <Board initial={leads} currency={user.organization.currency} />
     </>
   );

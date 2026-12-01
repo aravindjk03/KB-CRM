@@ -20,6 +20,7 @@ export function route<Ctx = unknown>(
 ) {
   return async (req: Request, ctx: Ctx) => {
     try {
+      assertSameOrigin(req);
       const user = await currentUser();
       if (!user) throw new HttpError(401, "Not signed in");
       if (level === "manager" && !isManager(user)) throw new HttpError(403, "Manager access required");
@@ -44,7 +45,20 @@ export function errorResponse(e: unknown) {
   return json({ error: "Internal error" }, 500);
 }
 
+/** CSRF defence in depth (on top of SameSite=Lax cookies): state-changing requests must come from our own origin. */
+export function assertSameOrigin(req: Request) {
+  if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return;
+  const origin = req.headers.get("origin");
+  if (!origin) return; // non-browser clients (no ambient cookies from other sites)
+  const allowed = new Set([new URL(req.url).origin]);
+  if (process.env.APP_URL) allowed.add(new URL(process.env.APP_URL).origin);
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
+  if (host) allowed.add(`${new URL(req.url).protocol}//${host}`);
+  if (!allowed.has(origin)) throw new HttpError(403, "Cross-site request blocked");
+}
+
 export async function body<T>(req: Request, schema: ZodType<T>): Promise<T> {
+  if (!(req.headers.get("content-type") || "").toLowerCase().includes("application/json")) throw new HttpError(415, "Content-Type must be application/json");
   let raw: unknown;
   try {
     raw = await req.json();

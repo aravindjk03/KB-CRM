@@ -12,6 +12,7 @@ import { checkLimit } from "./billing";
 import { emitEvent } from "./webhooks";
 import { rescore } from "./leads";
 import { scheduleVisit } from "./visits";
+import { LANGUAGE_NAME, leadLang, phrase, speechFor } from "./locale";
 
 type Turn = { role: "assistant" | "lead"; text: string; at: string };
 
@@ -138,7 +139,7 @@ Goals, in order:
 5. If they are clearly ready to buy now, ask for a human, or have questions you can't answer, set action=transfer.
 6. If they are not interested or ask not to be called, apologise briefly, set optOut if they asked, and set action=end.
 
-Rules: speak naturally, 1-2 sentences per turn, one question at a time. Use the caller's language if they switch (supported: ${s.ai.languages.join(", ")}). Speak prices in words a person would say. Never collect payment or ID details on the call. Current local time: ${nowInTz(org.timezone)} (timezone ${org.timezone}). Business hours for visits: 10:00-19:00.
+Rules: speak naturally, 1-2 sentences per turn, one question at a time. Speak in ${LANGUAGE_NAME[leadLang(lead)]} (the caller's preferred language) and switch if they switch (English, Hindi and Tamil are supported). Write Hindi in Devanagari and Tamil in Tamil script. Speak prices in words a person would say. Never collect payment or ID details on the call. Current local time: ${nowInTz(org.timezone)} (timezone ${org.timezone}). Business hours for visits: 10:00-19:00.
 
 INVENTORY:
 ${inventory.map((p) => describeProperty(p, org.currency)).join("\n") || "(no listings loaded — focus on understanding needs and booking a consultation)"}
@@ -155,16 +156,16 @@ KNOWN LEAD PROFILE: ${leadProfile(lead)}`;
   });
 }
 
-function gather(resp: ReturnType<typeof twiml>, callId: string, s: ReturnType<typeof getSettings>, say: string, silent = 0) {
+function gather(resp: ReturnType<typeof twiml>, callId: string, s: { callLanguage: string; voice: string }, say: string, silent = 0) {
   const g = resp.gather({
     input: ["speech"],
     action: appUrl(`/api/webhooks/twilio/voice/${callId}?step=turn&silent=${silent}`),
     method: "POST",
     speechTimeout: "auto",
-    language: s.ai.callLanguage as never,
+    language: s.callLanguage as never,
     actionOnEmptyResult: true,
   });
-  g.say({ voice: s.ai.voice as never, language: s.ai.callLanguage as never }, say);
+  g.say({ voice: s.voice as never, language: s.callLanguage as never }, say);
 }
 
 async function appendTranscript(call: Call, turns: Turn[], extra: Prisma.CallUpdateInput = {}) {
@@ -183,7 +184,9 @@ export async function voiceStep(callId: string, step: string, params: Record<str
   const org = call.organization;
   const lead = call.lead;
   const s = getSettings(org);
-  const say = (text: string) => resp.say({ voice: s.ai.voice as never, language: s.ai.callLanguage as never }, text);
+  const sp = speechFor(org, lead);
+  const say = (text: string) => resp.say({ voice: sp.voice as never, language: sp.callLanguage as never }, text);
+  const vars = { first: lead.name.split(" ")[0], agent: s.ai.agentName, agency: org.name };
 
   if (step === "bridge") {
     say(`Connecting you to ${lead.name}.`);
@@ -194,18 +197,14 @@ export async function voiceStep(callId: string, step: string, params: Record<str
 
   if (step === "start") {
     if (params.AnsweredBy && params.AnsweredBy.startsWith("machine")) {
-      say(`Hi ${lead.name}, this is ${s.ai.agentName} from ${org.name} about your property enquiry. We'll send you a message on WhatsApp. Have a great day!`);
+      say(phrase(lead, "voicemail", vars));
       resp.hangup();
       await db.call.update({ where: { id: call.id }, data: { outcome: "voicemail" } });
       return resp.toString();
     }
-    const first = lead.name.split(" ")[0];
-    const greeting =
-      call.direction === "INBOUND"
-        ? `Hello${lead.name !== "Unknown caller" ? ` ${first}` : ""}, thank you for calling ${org.name}. I'm ${s.ai.agentName}, the virtual assistant. How can I help you with your property search today?`
-        : `Hi ${first}, this is ${s.ai.agentName} calling from ${org.name}. You just enquired about a property with us. Is this a good time to talk for two minutes?`;
+    const greeting = phrase(lead, call.direction === "INBOUND" ? "inbound" : "outbound", vars);
     await appendTranscript(call, [{ role: "assistant", text: greeting, at: new Date().toISOString() }], { status: "in-progress" });
-    gather(resp, call.id, s, greeting);
+    gather(resp, call.id, sp, greeting);
     return resp.toString();
   }
 
@@ -221,7 +220,7 @@ export async function voiceStep(callId: string, step: string, params: Record<str
       resp.hangup();
       return resp.toString();
     }
-    gather(resp, call.id, s, "Sorry, I didn't catch that. Could you say that again?", silent + 1);
+    gather(resp, call.id, sp, phrase(lead, "noHear", vars), silent + 1);
     return resp.toString();
   }
 
@@ -254,7 +253,7 @@ export async function voiceStep(callId: string, step: string, params: Record<str
       await scheduleVisit(org, lead, { scheduledAt: when, propertyId: decision.propertyId, source: "ai_call" });
       await db.call.update({ where: { id: call.id }, data: { outcome: "visit_booked" } });
       say(decision.reply);
-      say("I've sent the details to you on WhatsApp. Thank you, and see you soon!");
+      say(phrase(lead, "booked", vars));
       resp.hangup();
       return resp.toString();
     }
@@ -262,7 +261,7 @@ export async function voiceStep(callId: string, step: string, params: Record<str
 
   if (decision.action === "transfer" || (decision.interestLevel === "hot" && s.automation.hotLeadTransfer && turnsSoFar >= 3)) {
     const agent = lead.assignedToId ? await db.user.findUnique({ where: { id: lead.assignedToId } }) : null;
-    say(decision.action === "transfer" ? decision.reply : `${decision.reply} Let me connect you to our senior consultant right now.`);
+    say(decision.action === "transfer" ? decision.reply : `${decision.reply} ${phrase(lead, "transfer", vars)}`);
     if (agent?.phone) {
       await db.call.update({ where: { id: updatedCall.id }, data: { outcome: "transferred" } });
       await notifyLeadOwner(lead, `🔥 Hot lead on the line: ${lead.name}`, "AI is transferring the call to you now.");
@@ -274,7 +273,7 @@ export async function voiceStep(callId: string, step: string, params: Record<str
       await db.task.create({
         data: { organizationId: org.id, leadId: lead.id, userId: lead.assignedToId, title: `Call back ${lead.name} (requested on AI call)`, dueAt: new Date(Date.now() + 3600_000) },
       });
-      say("Our consultant will call you back within the hour. Thank you!");
+      say(phrase(lead, "callback", vars));
     }
     resp.hangup();
     return resp.toString();
@@ -291,7 +290,7 @@ export async function voiceStep(callId: string, step: string, params: Record<str
     return resp.toString();
   }
 
-  gather(resp, call.id, s, decision.reply);
+  gather(resp, call.id, sp, decision.reply);
   return resp.toString();
 }
 

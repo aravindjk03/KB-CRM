@@ -1,15 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import { CheckCircle2 } from "lucide-react";
+import { useT } from "@/i18n/client";
 
-export function LeadCaptureForm({ slug, propertyId, referral, source = "website", cta = "Get a call back", compact }: { slug: string; propertyId?: string; referral?: string; source?: string; cta?: string; compact?: boolean }) {
+export function LeadCaptureForm({ slug, propertyId, referral, source = "website", cta, compact }: { slug: string; propertyId?: string; referral?: string; source?: string; cta?: string; compact?: boolean }) {
+  const { t, lang } = useT();
   const [state, setState] = useState<"idle" | "busy" | "done">("idle");
   const [err, setErr] = useState<string | null>(null);
   if (state === "done")
     return (
-      <div className="rounded-xl bg-emerald-50 p-5 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-        <p className="font-semibold">Thank you! 🎉</p>
-        <p className="mt-1 text-sm">We’ve sent you a WhatsApp and will call you in a few minutes.</p>
+      <div className="rounded-lg bg-emerald-50 p-5 text-emerald-900 ring-1 ring-emerald-200 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-900">
+        <p className="flex items-center gap-2 font-semibold"><CheckCircle2 className="h-5 w-5" />{t("pub.thanks")}</p>
+        <p className="mt-1 text-sm">{t("pub.thanksSub")}</p>
       </div>
     );
   return (
@@ -34,6 +37,7 @@ export function LeadCaptureForm({ slug, propertyId, referral, source = "website"
               locations: f.get("location") ? [String(f.get("location"))] : [],
               timeline: f.get("timeline") || null,
               notes: f.get("notes") || null,
+              language: f.get("language") || lang,
               propertyId: propertyId ?? null,
               ref: referral ?? null,
               source: utm ? `${source}:${utm}`.slice(0, 60) : source,
@@ -50,31 +54,35 @@ export function LeadCaptureForm({ slug, propertyId, referral, source = "website"
         }
       }}
     >
-      <input name="name" required maxLength={120} placeholder="Your name" className="input" />
-      <input name="phone" required maxLength={30} type="tel" placeholder="Mobile / WhatsApp number" className="input" />
-      <input name="email" type="email" maxLength={200} placeholder="Email (optional)" className="input" />
+      <input name="name" required maxLength={120} placeholder={t("pub.name")} className="input" />
+      <input name="phone" required maxLength={30} type="tel" placeholder={t("pub.mobile")} className="input" />
+      <input name="email" type="email" maxLength={200} placeholder={t("pub.emailOpt")} className="input" />
+      <label className="block"><span className="label">{t("pub.prefLang")}</span>
+        <select name="language" defaultValue={lang} className="input"><option value="en">English</option><option value="hi">हिन्दी (Hindi)</option><option value="ta">தமிழ் (Tamil)</option></select>
+      </label>
       {!compact && (
         <>
           <div className="grid grid-cols-2 gap-3">
-            <select name="intent" className="input" defaultValue="buy"><option value="buy">Buy</option><option value="rent">Rent</option><option value="sell">Sell</option><option value="invest">Invest</option></select>
-            <select name="timeline" className="input" defaultValue=""><option value="">When?</option><option>immediate</option><option>1-3 months</option><option>3-6 months</option><option>exploring</option></select>
+            <select name="intent" className="input" defaultValue="buy">{(["buy", "rent", "sell", "invest"] as const).map((i) => <option key={i} value={i}>{t(`intent.${i}`)}</option>)}</select>
+            <select name="timeline" className="input" defaultValue=""><option value="">{t("pub.when")}</option><option value="immediate">{t("pub.whenNow")}</option><option value="1-3 months">{t("pub.when13")}</option><option value="3-6 months">{t("pub.when36")}</option><option value="exploring">{t("pub.whenExploring")}</option></select>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <input name="location" maxLength={80} placeholder="Preferred area" className="input" />
-            <input name="budget" type="number" min="0" placeholder="Max budget" className="input" />
+            <input name="location" maxLength={80} placeholder={t("pub.area")} className="input" />
+            <input name="budget" type="number" min="0" placeholder={t("pub.budget")} className="input" />
           </div>
-          <textarea name="notes" maxLength={1000} rows={2} placeholder="Anything else? (optional)" className="input" />
+          <textarea name="notes" maxLength={1000} rows={2} placeholder={t("pub.more")} className="input" />
         </>
       )}
       <input name="website" tabIndex={-1} autoComplete="off" className="absolute -left-[9999px]" aria-hidden />
-      <label className="flex items-start gap-2 text-xs text-muted"><input type="checkbox" name="consent" defaultChecked required className="mt-0.5" /> I agree to be contacted by call, WhatsApp, SMS or email about my enquiry. I can reply STOP anytime.</label>
+      <label className="flex items-start gap-2 text-xs text-muted"><input type="checkbox" name="consent" defaultChecked required className="mt-0.5" /> {t("pub.consent")}</label>
       {err && <p className="text-sm text-red-600">{err}</p>}
-      <button className="btn-primary w-full py-3" disabled={state === "busy"}>{state === "busy" ? "Sending…" : cta}</button>
+      <button className="btn-primary w-full py-3" disabled={state === "busy"}>{state === "busy" ? t("pub.sending") : cta ?? t("pub.callBack")}</button>
     </form>
   );
 }
 
 export function EmiCalculator({ price, currency }: { price: number; currency: string }) {
+  const { t } = useT();
   const [down, setDown] = useState(20);
   const [rate, setRate] = useState(currency === "INR" ? 8.5 : 6.5);
   const [years, setYears] = useState(20);
@@ -87,18 +95,18 @@ export function EmiCalculator({ price, currency }: { price: number; currency: st
   const affordable = income ? emi <= Number(income) * 0.5 : null;
   return (
     <div className="space-y-3 text-sm">
-      <label className="block">Down payment: <b>{down}%</b> ({fmt(price * (down / 100))})<input type="range" min={0} max={90} value={down} onChange={(e) => setDown(Number(e.target.value))} className="w-full" /></label>
-      <label className="block">Interest rate: <b>{rate}%</b><input type="range" min={3} max={15} step={0.1} value={rate} onChange={(e) => setRate(Number(e.target.value))} className="w-full" /></label>
-      <label className="block">Tenure: <b>{years} years</b><input type="range" min={5} max={30} value={years} onChange={(e) => setYears(Number(e.target.value))} className="w-full" /></label>
-      <div className="rounded-lg bg-background p-3">
-        <div className="text-muted">Estimated monthly EMI</div>
+      <label className="block">{t("pub.down")}: <b>{down}%</b> ({fmt(price * (down / 100))})<input type="range" min={0} max={90} value={down} onChange={(e) => setDown(Number(e.target.value))} className="w-full" /></label>
+      <label className="block">{t("pub.rate")}: <b>{rate}%</b><input type="range" min={3} max={15} step={0.1} value={rate} onChange={(e) => setRate(Number(e.target.value))} className="w-full" /></label>
+      <label className="block">{t("pub.tenure")}: <b>{t("pub.years", { n: years })}</b><input type="range" min={5} max={30} value={years} onChange={(e) => setYears(Number(e.target.value))} className="w-full" /></label>
+      <div className="rounded-md bg-background p-3 ring-1 ring-border">
+        <div className="text-muted">{t("pub.emi")}</div>
         <div className="text-2xl font-bold">{fmt(emi)}</div>
-        <div className="text-xs text-muted">Loan amount {fmt(loan)} · total interest {fmt(emi * n - loan)}</div>
+        <div className="text-xs text-muted">{t("pub.loanAmt", { a: fmt(loan), b: fmt(emi * n - loan) })}</div>
       </div>
-      <label className="block">Your monthly income (to check eligibility)<input className="input mt-1" type="number" value={income} onChange={(e) => setIncome(e.target.value)} /></label>
+      <label className="block">{t("pub.income")}<input className="input mt-1" type="number" value={income} onChange={(e) => setIncome(e.target.value)} /></label>
       {affordable !== null && (
         <p className={affordable ? "text-emerald-600" : "text-amber-600"}>
-          {affordable ? "✓ Looks affordable — most banks allow EMIs up to ~50% of income." : `This EMI is above ~50% of income. A loan of about ${fmt((Number(income) * 0.5 * (Math.pow(1 + r, n) - 1)) / (r * Math.pow(1 + r, n)))} may be easier to get approved.`}
+          {affordable ? `✓ ${t("pub.affordable")}` : t("pub.notAffordable", { a: fmt((Number(income) * 0.5 * (Math.pow(1 + r, n) - 1)) / (r * Math.pow(1 + r, n))) })}
         </p>
       )}
     </div>

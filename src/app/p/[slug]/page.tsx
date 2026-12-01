@@ -3,9 +3,13 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { money } from "@/lib/format";
 import { LeadCaptureForm } from "@/components/public-forms";
+import { getT } from "@/i18n/server";
+import { PublicHeader } from "@/components/public-header";
+import { BedDouble, Building2, MapPin, Ruler } from "lucide-react";
 
 export default async function Listings({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ type?: string; city?: string }> }) {
   const { slug } = await params;
+  const { t } = await getT();
   const sp = await searchParams;
   const org = await db.organization.findUnique({ where: { slug } });
   if (!org) notFound();
@@ -15,31 +19,46 @@ export default async function Listings({ params, searchParams }: { params: Promi
   });
   return (
     <div className="min-h-screen" style={{ ["--brand" as string]: org.brandColor }}>
-      <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
-          <div className="text-lg font-semibold">{org.name}</div>
-          <nav className="flex gap-2 text-sm"><Link href={`?`} className="btn-ghost">All</Link><Link href={`?type=sale`} className="btn-ghost">Buy</Link><Link href={`?type=rent`} className="btn-ghost">Rent</Link></nav>
+      <PublicHeader
+        org={org}
+        nav={
+          <nav className="flex gap-1 text-sm">
+            {[["", t("common.all")], ["sale", t("pub.buy")], ["rent", t("pub.rent")]].map(([v, label]) => (
+              <Link key={v} href={v ? `?type=${v}` : "?"} className={`rounded-md px-3 py-1.5 ${(sp.type ?? "") === v ? "bg-white/15 text-white" : "text-white/70 hover:text-white"}`}>{label}</Link>
+            ))}
+          </nav>
+        }
+      />
+      <section className="border-b border-border bg-gradient-to-b from-navy to-navy-2 text-white">
+        <div className="mx-auto max-w-6xl px-4 py-10">
+          <div className="eyebrow !text-white/60">{org.name}</div>
+          <h1 className="mt-1 text-3xl font-semibold tracking-tight">{t("pub.allListings")}</h1>
+          <p className="mt-2 text-white/70">{t("pub.cantFindSub")}</p>
         </div>
-      </header>
+      </section>
       <main className="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-3">
         <div className="grid gap-4 sm:grid-cols-2 lg:col-span-2">
-          {props.length === 0 && <p className="text-muted">No listings right now — tell us what you need and we’ll find it.</p>}
+          {props.length === 0 && <p className="text-muted">{t("pub.noListings")}</p>}
           {props.map((p) => (
             <Link key={p.id} href={`/p/${slug}/${p.id}`} className="card overflow-hidden hover:border-brand/50">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {p.images[0] ? <img src={p.images[0]} alt="" className="h-44 w-full object-cover" /> : <div className="flex h-44 items-center justify-center bg-background text-4xl">🏠</div>}
+              {p.images[0] ? <img src={p.images[0]} alt="" className="h-48 w-full object-cover" /> : <div className="flex h-48 items-center justify-center bg-background"><Building2 className="h-10 w-10 text-muted/50" /></div>}
               <div className="p-4">
-                <h2 className="font-medium">{p.title}</h2>
-                <p className="text-sm text-muted">{p.locality}, {p.city}</p>
-                <p className="mt-2 font-semibold">{money(p.price, org.currency)}{p.listingType === "RENT" ? "/month" : ""}</p>
-                <p className="text-xs text-muted">{[p.bedrooms && `${p.bedrooms} bed`, p.areaSqft && `${p.areaSqft} sqft`, p.propertyType].filter(Boolean).join(" · ")}</p>
+                <h2 className="font-semibold">{p.title}</h2>
+                <p className="mt-0.5 flex items-center gap-1 text-sm text-muted"><MapPin className="h-3.5 w-3.5" />{p.locality}, {p.city}</p>
+                <p className="mt-3 text-lg font-semibold text-brand">{money(p.price, org.currency)}<span className="text-sm font-normal text-muted">{p.listingType === "RENT" ? t("props.perMonth") : ""}</span></p>
+                <div className="mt-3 flex gap-4 border-t border-border pt-3 text-xs text-muted">
+                  {p.bedrooms ? <span className="flex items-center gap-1"><BedDouble className="h-3.5 w-3.5" />{p.bedrooms}</span> : null}
+                  {p.areaSqft ? <span className="flex items-center gap-1"><Ruler className="h-3.5 w-3.5" />{p.areaSqft} sqft</span> : null}
+                  <span className="capitalize">{p.propertyType}</span>
+                </div>
               </div>
             </Link>
           ))}
         </div>
         <aside className="card h-fit p-5 lg:sticky lg:top-6">
-          <h2 className="mb-1 font-semibold">Can’t find the right one?</h2>
-          <p className="mb-4 text-sm text-muted">Tell us what you need — we’ll shortlist homes for you within minutes.</p>
+          <h2 className="mb-1 font-semibold">{t("pub.cantFind")}</h2>
+          <p className="mb-4 text-sm text-muted">{t("pub.cantFindSub")}</p>
           <LeadCaptureForm slug={slug} source="website:listings" />
         </aside>
       </main>

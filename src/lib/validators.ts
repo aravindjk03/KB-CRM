@@ -1,0 +1,17 @@
+import { z } from "zod";
+import { STAGES } from "./format";
+
+/** Only http(s) URLs: blocks javascript:, data:, file: and similar schemes (stored-XSS / SSRF vectors). */
+export const httpUrl = z
+  .string()
+  .trim()
+  .max(2000)
+  .url()
+  .refine((u) => /^https?:$/.test(new URL(u).protocol), "Only http(s) URLs are allowed");
+
+export const stageEnum = z.enum(STAGES);
+
+export function parseStage(v: string | null | undefined) {
+  const r = stageEnum.safeParse(v);
+  return r.success ? r.data : undefined;
+}
