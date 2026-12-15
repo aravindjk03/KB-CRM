@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, ActionButton, CopyField, ErrorText, Modal } from "@/components/client";
 import { money } from "@/lib/format";
+import { useT } from "@/i18n/client";
 
 function useSaver() {
   const router = useRouter();
@@ -56,6 +57,34 @@ export function General({ org }: { org: { name: string; currency: string; timezo
   );
 }
 
+function ChangePassword() {
+  const { t } = useT();
+  const { save, status } = useSaver();
+  const [done, setDone] = useState(false);
+  return (
+    <form
+      className="mt-6 grid gap-3 border-t border-border pt-5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const f = new FormData(form);
+        setDone(false);
+        save(async () => {
+          await api("/api/auth/password", "POST", { current: f.get("current"), next: f.get("next") });
+          form.reset();
+          setDone(true);
+        });
+      }}
+    >
+      <h3 className="text-sm font-semibold">{t("profile.password")}</h3>
+      <div><label className="label">{t("profile.current")}</label><input name="current" type="password" required autoComplete="current-password" className="input" /></div>
+      <div><label className="label">{t("profile.new")}</label><input name="next" type="password" required minLength={8} autoComplete="new-password" className="input" /></div>
+      <div><button className="btn-secondary">{t("profile.update")}</button>{status}</div>
+      {done && <p className="text-sm text-emerald-600">{t("profile.changed")}</p>}
+    </form>
+  );
+}
+
 export function MyProfile({ user }: { user: { id: string; name: string; phone: string | null; areas: string[]; languages: string[] } }) {
   const { save, status } = useSaver();
   return (
@@ -77,6 +106,7 @@ export function MyProfile({ user }: { user: { id: string; name: string; phone: s
         <div><label className="label">Languages</label><input name="languages" defaultValue={user.languages.join(", ")} className="input" /></div>
         <div><button className="btn-primary">Save</button>{status}</div>
       </form>
+      <ChangePassword />
     </section>
   );
 }
@@ -162,6 +192,7 @@ function ChannelNumbers({ channels }: { channels: { twilioPhoneNumber?: string; 
 type TeamUser = { id: string; name: string; email: string; phone: string | null; role: string; active: boolean; areas: string[]; languages: string[] };
 
 export function Team({ users, meId }: { users: TeamUser[]; meId: string }) {
+  const { t } = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -189,7 +220,20 @@ export function Team({ users, meId }: { users: TeamUser[]; meId: string }) {
                 <td className="text-xs">{u.areas.join(", ") || "—"}</td>
                 <td className="text-right">
                   {u.role !== "OWNER" && u.id !== meId && (
-                    <ActionButton className="btn-ghost text-xs" action={() => api(`/api/team/${u.id}`, "PATCH", { active: !u.active })}>{u.active ? "Deactivate" : "Reactivate"}</ActionButton>
+                    <span className="inline-flex gap-1">
+                      <ActionButton
+                        className="btn-ghost text-xs"
+                        action={async () => {
+                          const pw = window.prompt(t("team.resetPrompt"));
+                          if (!pw) return;
+                          await api(`/api/team/${u.id}/password`, "POST", { password: pw });
+                          window.alert(t("team.resetDone"));
+                        }}
+                      >
+                        {t("team.resetPw")}
+                      </ActionButton>
+                      <ActionButton className="btn-ghost text-xs" action={() => api(`/api/team/${u.id}`, "PATCH", { active: !u.active })}>{u.active ? "Deactivate" : "Reactivate"}</ActionButton>
+                    </span>
                   )}
                 </td>
               </tr>

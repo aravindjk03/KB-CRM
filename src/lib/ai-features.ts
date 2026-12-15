@@ -3,7 +3,7 @@ import type { Lead, Organization, Prisma, Property, User } from "@prisma/client"
 import { db } from "./db";
 import { aiJSON, aiText } from "./ai";
 import { matchScore } from "./matching";
-import { money } from "./format";
+import { money, STAGES } from "./format";
 import { getSettings } from "./settings";
 import { trackedLink } from "./tracking";
 import { logActivity } from "./activity";
@@ -160,7 +160,7 @@ export async function askData(org: Organization, question: string) {
       organizationId: org.id,
       isSpam: false,
       ...(Object.keys(created).length ? { createdAt: created } : {}),
-      ...(f.stages?.length ? { stage: { in: f.stages as never } } : {}),
+      ...(f.stages?.length ? { stage: { in: f.stages.filter((s): s is (typeof STAGES)[number] => (STAGES as readonly string[]).includes(s)) } } : {}),
       ...(f.sources?.length ? { OR: f.sources.map((s) => ({ source: { startsWith: s } })) } : {}),
       ...(f.minScore ? { score: { gte: f.minScore } } : {}),
       ...(agentId ? { assignedToId: agentId } : {}),

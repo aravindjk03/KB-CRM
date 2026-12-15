@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { STAGE_LABEL, money } from "@/lib/format";
 import { PartnerSubmit } from "./submit";
 
-export const metadata = { title: "Partner portal" };
+export const metadata = { title: "Partner portal", robots: { index: false, follow: false } };
 
 export default async function PartnerPortal({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

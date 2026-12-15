@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { money } from "@/lib/format";
 
-export const metadata = { title: "Owner dashboard" };
+export const metadata = { title: "Owner dashboard", robots: { index: false, follow: false } };
 
 export default async function OwnerPortal({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;

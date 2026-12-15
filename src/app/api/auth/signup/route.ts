@@ -1,15 +1,16 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { body, errorResponse, json, HttpError } from "@/lib/api";
+import { assertSameOrigin, body, errorResponse, json, HttpError } from "@/lib/api";
 import { hashPassword, setSessionCookie } from "@/lib/auth";
 import { seedOrganization } from "@/lib/seed";
+import { strongPassword } from "@/lib/validators";
 import { clientIp, rateLimit } from "@/lib/ratelimit";
 
 const schema = z.object({
   agencyName: z.string().trim().min(2).max(100),
   name: z.string().trim().min(1).max(100),
   email: z.string().trim().toLowerCase().email(),
-  password: z.string().min(8).max(200).refine((p) => /[A-Za-z]/.test(p) && /\d/.test(p), "Password needs letters and numbers"),
+  password: strongPassword,
   phone: z.string().trim().max(30).optional(),
   currency: z.enum(["INR", "USD", "AED", "GBP", "EUR", "AUD", "SGD"]).default("INR"),
   timezone: z.string().max(60).default("Asia/Kolkata"),
@@ -22,6 +23,7 @@ function slugify(s: string) {
 
 export async function POST(req: Request) {
   try {
+    assertSameOrigin(req);
     await rateLimit(`signup:${clientIp(req)}`, 5, 3600);
     const input = await body(req, schema);
     if (await db.user.findUnique({ where: { email: input.email } })) throw new HttpError(409, "An account with this email already exists");

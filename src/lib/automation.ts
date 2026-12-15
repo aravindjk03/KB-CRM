@@ -97,10 +97,11 @@ const matchProperty: Handler = async (p, orgId) => {
     take: 5000,
   });
   let sent = 0;
+  const known = new Map((await db.leadProperty.findMany({ where: { propertyId: prop.id } })).map((lp) => [lp.leadId, lp]));
   for (const lead of leads) {
     const s = matchScore(lead, prop);
     if (s < 70) continue;
-    const existing = await db.leadProperty.findUnique({ where: { leadId_propertyId: { leadId: lead.id, propertyId: prop.id } } });
+    const existing = known.get(lead.id);
     if (existing?.status === "rejected" || (existing?.status === "sent" && !priceDrop)) continue;
     await db.leadProperty.upsert({
       where: { leadId_propertyId: { leadId: lead.id, propertyId: prop.id } },

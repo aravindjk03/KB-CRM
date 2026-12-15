@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { Feedback } from "./feedback";
 
+export const metadata = { robots: { index: false, follow: false } };
+
 export default async function VisitFeedback({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const v = await db.siteVisit.findUnique({ where: { id }, include: { property: true, organization: true } });

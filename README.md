@@ -19,6 +19,12 @@ Every lead is called within 60 seconds, followed up on WhatsApp automatically, s
 - **Customers:** public pages and the enquiry form are translated, and the form asks for the customer's preferred language. That language then drives the welcome WhatsApp/SMS, missed-call, visit-reminder and feedback templates (`src/lib/locale.ts`). It also drives the **AI phone agent**, which uses `hi-IN` speech with the Polly.Aditi voice for Hindi and `ta-IN` with a Google Tamil voice for Tamil. The WhatsApp AI assistant replies in whatever language the customer writes in.
 - "Ask your data" accepts questions in any of the three languages.
 
+## Testing & audit
+
+- `npm test`: 56 unit tests. `npm run test:integration`: 44 tests against a real server and Postgres (see `scripts/test-integration.sh`). `npm run test:all`: type-check, lint and both suites.
+- CI runs all of it on every push (`.github/workflows/ci.yml`).
+- Full code audit: [AUDIT.md](AUDIT.md).
+
 ## Security
 
 See [SECURITY.md](SECURITY.md) for the full vulnerability assessment (13 findings, all fixed and re-tested) and `/security` in the app for the customer-facing summary.

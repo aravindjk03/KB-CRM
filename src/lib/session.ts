@@ -3,7 +3,7 @@ import { SignJWT, jwtVerify } from "jose";
 
 export const SESSION_COOKIE = "pp_session";
 
-export type SessionPayload = { uid: string; oid: string; role: string };
+export type SessionPayload = { uid: string; oid: string; role: string; tv: number };
 
 function secret() {
   const s = process.env.AUTH_SECRET;
@@ -19,7 +19,7 @@ export async function verifySession(token: string | undefined): Promise<SessionP
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret());
-    return { uid: String(payload.uid), oid: String(payload.oid), role: String(payload.role) };
+    return { uid: String(payload.uid), oid: String(payload.oid), role: String(payload.role), tv: Number(payload.tv ?? 0) };
   } catch {
     return null;
   }

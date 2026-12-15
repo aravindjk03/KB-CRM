@@ -51,7 +51,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
     if (referredById && !res.duplicate) {
       await db.activity.create({ data: { organizationId: org.id, leadId: referredById, type: "system", title: `Referred a new lead: ${res.lead.name}` } });
     }
-    return NextResponse.json({ ok: true, duplicate: res.duplicate }, { headers: CORS_HEADERS });
+    // Never reveal whether this person already exists (privacy / enumeration)
+    return NextResponse.json({ ok: true }, { headers: CORS_HEADERS });
   } catch (e) {
     const r = errorResponse(e);
     Object.entries(CORS_HEADERS).forEach(([k, v]) => r.headers.set(k, v));

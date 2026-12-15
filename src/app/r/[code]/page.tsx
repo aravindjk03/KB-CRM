@@ -4,6 +4,8 @@ import { LeadCaptureForm } from "@/components/public-forms";
 import { getT } from "@/i18n/server";
 import { LanguageSwitcher } from "@/i18n/client";
 
+export const metadata = { robots: { index: false, follow: false } };
+
 export default async function Referral({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const { t } = await getT();

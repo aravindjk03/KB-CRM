@@ -1,7 +1,7 @@
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
-import { body, errorResponse, json, HttpError } from "@/lib/api";
+import { assertSameOrigin, body, errorResponse, json, HttpError } from "@/lib/api";
 import { checkPassword, setSessionCookie } from "@/lib/auth";
 import { clientIp, rateLimit, resetRateLimit } from "@/lib/ratelimit";
 
@@ -11,6 +11,7 @@ const schema = z.object({ email: z.string().trim().toLowerCase().email(), passwo
 
 export async function POST(req: Request) {
   try {
+    assertSameOrigin(req);
     const { email, password } = await body(req, schema);
     // Brute-force protection: per account and per IP
     await rateLimit(`login:ip:${clientIp(req)}`, 30, 15 * 60);

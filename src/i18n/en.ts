@@ -410,6 +410,14 @@ export const en = {
   "land.finalTitle": "Stop losing leads to slow follow-up.",
   "land.finalCta": "Get started free",
   "land.security": "Security",
+  "profile.password": "Change password",
+  "profile.current": "Current password",
+  "profile.new": "New password (8+ characters, letters and numbers)",
+  "profile.update": "Update password",
+  "profile.changed": "Password changed. Other devices have been signed out.",
+  "team.resetPw": "Reset password",
+  "team.resetPrompt": "New temporary password for this member (8+ characters, letters and numbers):",
+  "team.resetDone": "Password reset. They have been signed out everywhere.",
 } as const;
 
 export type Key = keyof typeof en;

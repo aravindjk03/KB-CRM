@@ -21,6 +21,6 @@ export const PATCH = route("user", async (req, user, ctx: Ctx) => {
   const target = await db.user.findFirst({ where: { id, organizationId: user.organizationId } });
   if (!target) throw new HttpError(404, "User not found");
   if (target.role === "OWNER" && (input.role || input.active === false)) throw new HttpError(400, "The owner can't be demoted");
-  await db.user.update({ where: { id }, data: input });
+  await db.user.update({ where: { id }, data: { ...input, ...(input.active === false ? { tokenVersion: { increment: 1 } } : {}) } });
   return json({ ok: true });
 });

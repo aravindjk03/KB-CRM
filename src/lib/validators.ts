@@ -15,3 +15,9 @@ export function parseStage(v: string | null | undefined) {
   const r = stageEnum.safeParse(v);
   return r.success ? r.data : undefined;
 }
+
+export const strongPassword = z
+  .string()
+  .min(8)
+  .max(200)
+  .refine((p) => /[A-Za-z]/.test(p) && /\d/.test(p), "Password needs letters and numbers");

@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "crypto";
 import { processDueJobs, scheduleDailyJobs } from "@/lib/jobs";
 
 /**
@@ -6,8 +7,9 @@ import { processDueJobs, scheduleDailyJobs } from "@/lib/jobs";
  * Not needed if you run `npm run worker`.
  */
 export async function GET(req: Request) {
-  const auth = req.headers.get("authorization");
-  if (!process.env.CRON_SECRET || auth !== `Bearer ${process.env.CRON_SECRET}`) return new Response("unauthorized", { status: 401 });
+  const auth = Buffer.from(req.headers.get("authorization") || "");
+  const want = Buffer.from(`Bearer ${process.env.CRON_SECRET || ""}`);
+  if (!process.env.CRON_SECRET || auth.length !== want.length || !timingSafeEqual(auth, want)) return new Response("unauthorized", { status: 401 });
   await scheduleDailyJobs();
   let total = 0;
   const started = Date.now();

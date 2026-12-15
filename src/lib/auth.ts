@@ -12,8 +12,8 @@ export async function checkPassword(pw: string, hash: string) {
   return bcrypt.compare(pw, hash);
 }
 
-export async function setSessionCookie(user: { id: string; organizationId: string; role: Role }) {
-  const token = await signSession({ uid: user.id, oid: user.organizationId, role: user.role });
+export async function setSessionCookie(user: { id: string; organizationId: string; role: Role; tokenVersion: number }) {
+  const token = await signSession({ uid: user.id, oid: user.organizationId, role: user.role, tv: user.tokenVersion });
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -32,7 +32,7 @@ export async function currentUser() {
   const s = await verifySession(token);
   if (!s) return null;
   const user = await db.user.findUnique({ where: { id: s.uid }, include: { organization: true } });
-  if (!user || !user.active || user.organizationId !== s.oid) return null;
+  if (!user || !user.active || user.organizationId !== s.oid || user.tokenVersion !== s.tv) return null;
   return user;
 }
 

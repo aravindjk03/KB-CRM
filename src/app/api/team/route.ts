@@ -3,6 +3,7 @@ import { route, body, json, HttpError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { hashPassword } from "@/lib/auth";
 import { checkLimit } from "@/lib/billing";
+import { strongPassword } from "@/lib/validators";
 
 export const POST = route("admin", async (req, user) => {
   const input = await body(req, z.object({
@@ -10,7 +11,7 @@ export const POST = route("admin", async (req, user) => {
     email: z.string().trim().toLowerCase().email(),
     phone: z.string().trim().max(30).optional(),
     role: z.enum(["ADMIN", "MANAGER", "AGENT", "TELECALLER"]),
-    password: z.string().min(8).max(200),
+    password: strongPassword,
     areas: z.array(z.string().max(80)).default([]),
     languages: z.array(z.string().max(40)).default([]),
   }));

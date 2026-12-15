@@ -24,10 +24,11 @@ export async function trackedLink(
 }
 
 /** Records an open; returns the URL to redirect to. Fires "call now" intent alerts. */
-export async function recordOpen(code: string): Promise<string> {
+export async function recordOpen(code: string, opts: { count?: boolean } = {}): Promise<string> {
   const link = await db.trackingLink.findUnique({ where: { code }, include: { organization: true, property: true, lead: true } });
   if (!link) return appUrl("/");
   const org = link.organization;
+  if (opts.count === false) return destination(org.slug, link, code);
   const updated = await db.trackingLink.update({ where: { id: link.id }, data: { opens: { increment: 1 }, lastOpenedAt: new Date() } });
   if (link.propertyId) await db.property.update({ where: { id: link.propertyId }, data: { views: { increment: 1 } } });
   if (link.lead) {
@@ -50,7 +51,11 @@ export async function recordOpen(code: string): Promise<string> {
     }
     await rescore(link.lead.id);
   }
+  return destination(org.slug, link, code);
+}
+
+function destination(slug: string, link: { targetUrl: string | null; property: { id: string } | null; lead: unknown }, code: string) {
   if (link.targetUrl) return link.targetUrl;
-  if (link.property) return appUrl(`/p/${org.slug}/${link.property.id}?ref=${code}`);
-  return appUrl(`/p/${org.slug}${link.lead ? `?ref=${code}` : ""}`);
+  if (link.property) return appUrl(`/p/${slug}/${link.property.id}?ref=${code}`);
+  return appUrl(`/p/${slug}${link.lead ? `?ref=${code}` : ""}`);
 }

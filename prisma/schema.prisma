@@ -117,6 +117,8 @@ model User {
   name           String
   phone          String?
   passwordHash   String
+  // Bumped on password change / deactivation: invalidates every existing session token
+  tokenVersion   Int          @default(0)
   role           Role         @default(AGENT)
   active         Boolean      @default(true)
   // Lead routing preferences

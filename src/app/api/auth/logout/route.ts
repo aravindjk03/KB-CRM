@@ -1,7 +1,12 @@
 import { clearSession } from "@/lib/auth";
-import { json } from "@/lib/api";
+import { assertSameOrigin, errorResponse, json } from "@/lib/api";
 
-export async function POST() {
-  await clearSession();
-  return json({ ok: true });
+export async function POST(req: Request) {
+  try {
+    assertSameOrigin(req);
+    await clearSession();
+    return json({ ok: true });
+  } catch (e) {
+    return errorResponse(e);
+  }
 }

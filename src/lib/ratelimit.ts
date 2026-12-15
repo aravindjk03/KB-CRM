@@ -28,8 +28,11 @@ export async function resetRateLimit(key: string) {
  * Set TRUSTED_PROXY_HOPS if more than one proxy sits in front of the app.
  */
 export function clientIp(req: Request): string {
-  const real = req.headers.get("x-real-ip");
-  if (real) return real.trim();
+  // Only trust x-real-ip when the platform/proxy is known to set it (e.g. Vercel, nginx with real_ip).
+  if (process.env.CLIENT_IP_HEADER === "x-real-ip") {
+    const real = req.headers.get("x-real-ip");
+    if (real) return real.trim();
+  }
   const xff = (req.headers.get("x-forwarded-for") || "").split(",").map((s) => s.trim()).filter(Boolean);
   const hops = Math.max(1, Number(process.env.TRUSTED_PROXY_HOPS || 1));
   return xff[Math.max(0, xff.length - hops)] || "unknown";

@@ -11,7 +11,10 @@
     "db:migrate": "prisma migrate deploy",
     "db:dev": "prisma migrate dev",
     "postinstall": "prisma generate",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run tests/unit",
+    "test:integration": "bash scripts/test-integration.sh",
+    "test:all": "npm run typecheck && npm run lint && npm test && npm run test:integration"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
@@ -39,7 +42,8 @@
     "prisma": "^6.19.3",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   },
   "engines": {
     "node": ">=22"
