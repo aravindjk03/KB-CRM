@@ -8,6 +8,10 @@ import { CopyField } from "@/components/client";
 import { General, Integrations, Team, ApiKeys, Webhooks, Billing, MyProfile } from "./settings-client";
 import { getT } from "@/i18n/server";
 import type { Key } from "@/i18n";
+import { SsoSettings, RetentionSettings, KeyRotation } from "./security-client";
+import { getSso, platformProviders } from "@/lib/sso";
+import { keyStatus } from "@/lib/keys";
+import { Card as UiCard, Badge as UiBadge } from "@/components/ui";
 
 export const metadata = { title: "Settings" };
 
@@ -16,6 +20,7 @@ const TABS: { id: string; label: Key }[] = [
   { id: "integrations", label: "settings.integrations" },
   { id: "team", label: "settings.team" },
   { id: "developers", label: "settings.developers" },
+  { id: "security", label: "settings.security" },
   { id: "billing", label: "settings.billing" },
 ];
 
@@ -62,6 +67,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
       {tab === "team" && <TeamTab orgId={org.id} meId={user.id} />}
       {tab === "developers" && <DevelopersTab orgId={org.id} slug={org.slug} />}
       {tab === "billing" && <BillingTab org={org} status={status} />}
+      {tab === "security" && <SecurityTab org={org} userId={user.id} />}
     </>
   );
 }
@@ -122,6 +128,49 @@ async function BillingTab({ org, status }: { org: Awaited<ReturnType<typeof requ
         {!billingEnabled() && <p className="mt-3 text-xs text-muted">Self-hosted mode: billing is disabled and all features are unlocked. Set BILLING_ENABLED=true to run this as a paid SaaS.</p>}
       </Card>
       {billingEnabled() && <Billing plans={PLANS.map((p) => ({ id: p.id, name: p.name, price: p.priceMonthly[org.currency === "INR" ? "INR" : "USD"], currency: org.currency === "INR" ? "INR" : "USD", features: p.features, users: p.users, leads: p.leadsPerMonth, aiCalls: p.aiCallsPerMonth }))} current={org.plan} hasCustomer={Boolean(org.stripeCustomerId)} />}
+    </div>
+  );
+}
+
+async function SecurityTab({ org, userId }: { org: Awaited<ReturnType<typeof requireUser>>["organization"]; userId: string }) {
+  const [keys, logs, requests, logins] = await Promise.all([
+    keyStatus(org.id),
+    db.auditLog.findMany({ where: { organizationId: org.id }, orderBy: { createdAt: "desc" }, take: 60 }),
+    db.dataRequest.findMany({ where: { organizationId: org.id, status: { not: "pending" } }, orderBy: { createdAt: "desc" }, take: 30 }),
+    db.loginEvent.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 10 }),
+  ]);
+  const s = getSettings(org);
+  return (
+    <div className="space-y-6">
+      <SsoSettings initial={getSso(org)} platform={platformProviders()} callbackUrl={appUrl("/api/auth/sso/callback")} oidcSecretSet={secretStatus(org).oidcClientSecret} />
+      <div className="grid gap-6 lg:grid-cols-2">
+        <RetentionSettings initial={s.retention} />
+        <KeyRotation current={keys.current} stored={keys.stored} />
+      </div>
+      <UiCard title="Your recent sign-ins (alerts are emailed for new devices)">
+        <ul className="divide-y divide-border text-sm">
+          {logins.map((l) => (
+            <li key={l.id} className="flex flex-wrap justify-between gap-2 py-2">
+              <span>{l.createdAt.toLocaleString("en-IN", { timeZone: org.timezone })} · {l.method} · {l.ip ?? "?"}{l.city ? ` · ${l.city}, ${l.country}` : ""}</span>
+              {l.newDevice && <UiBadge tone="amber">new device</UiBadge>}
+            </li>
+          ))}
+        </ul>
+      </UiCard>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <UiCard title="Data-subject requests (DPDP / GDPR)">
+          {requests.length === 0 ? <p className="text-sm text-muted">None yet. Customers can use your public page: <a className="text-brand" href={`/privacy/${org.slug}`} target="_blank">/privacy/{org.slug}</a></p> : (
+            <ul className="divide-y divide-border text-sm">
+              {requests.map((r) => <li key={r.id} className="py-2">{r.createdAt.toLocaleDateString()} · {r.type} · {r.channel.replace("_", "-")} · <UiBadge tone={r.status === "completed" ? "green" : r.status === "on_hold" ? "amber" : "gray"}>{r.status}</UiBadge>{r.scheduledFor && <span className="text-xs text-muted"> until {r.scheduledFor.toLocaleDateString()}</span>}</li>)}
+            </ul>
+          )}
+        </UiCard>
+        <UiCard title="Audit trail (last 60 events)">
+          <ul className="max-h-96 divide-y divide-border overflow-y-auto text-xs">
+            {logs.map((l) => <li key={l.id} className="py-1.5"><span className="text-muted">{l.createdAt.toLocaleString("en-IN", { timeZone: org.timezone })}</span> · <b>{l.action}</b> · {l.actorLabel ?? l.actorType}{l.ip ? ` · ${l.ip}` : ""}</li>)}
+          </ul>
+        </UiCard>
+      </div>
     </div>
   );
 }

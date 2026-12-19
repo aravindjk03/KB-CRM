@@ -64,6 +64,7 @@ export default async function PublicProperty({ params }: P) {
           <LeadCaptureForm slug={slug} propertyId={p.id} source="website:property" compact cta={t("pub.bookCta")} />
         </aside>
       </main>
+      <footer className="border-t border-border py-6 text-center text-xs text-muted"><Link href={`/privacy/${org.slug}`} className="hover:text-brand">{t("pubPrivacy.link")}</Link></footer>
     </div>
   );
 }

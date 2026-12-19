@@ -1,0 +1,16 @@
+# Set SITE_ADDRESS=crm.youragency.com in .env for automatic HTTPS (Let's Encrypt).
+{$SITE_ADDRESS}
+
+encode zstd gzip
+
+reverse_proxy web_a:3000 web_b:3000 {
+	lb_policy least_conn
+	# keep retrying another healthy copy while one restarts → no failed requests during deploys
+	lb_try_duration 15s
+	lb_try_interval 250ms
+	health_uri /api/ready
+	health_interval 5s
+	health_timeout 3s
+	fail_duration 10s
+	header_up X-Real-IP {remote_host}
+}

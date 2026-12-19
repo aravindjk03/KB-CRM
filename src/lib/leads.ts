@@ -8,6 +8,7 @@ import { enqueue } from "./jobs";
 import { emitEvent } from "./webhooks";
 import { getSettings, nextContactWindow } from "./settings";
 import { checkLimit } from "./billing";
+import { learnedSpamCheck } from "./ml/automate";
 
 export const leadInput = z.object({
   name: z.string().trim().min(1).max(120),
@@ -90,8 +91,10 @@ export async function createLead(
 
   await checkLimit(org, "leads");
 
-  // 2. Spam check
-  const spam = looksLikeSpam({ ...input, email });
+  // 2. Spam check: rules first, then the agency's learned spam model (A11)
+  let spam = looksLikeSpam({ ...input, email });
+  const learned = await learnedSpamCheck(org, { name: input.name, email, source, notes: input.notes ?? null, phoneNormalized });
+  if (!spam && learned !== null && learned >= 0.9) spam = `matches spam your team flagged before (${Math.round(learned * 100)}%)`;
 
   const settings = getSettings(org);
   const data: Prisma.LeadUncheckedCreateInput = {
@@ -114,6 +117,7 @@ export async function createLead(
     tags: input.tags ?? [],
     externalId: input.externalId ?? null,
     isSpam: Boolean(spam),
+    spamProb: learned,
     partnerId: ctx.partnerId ?? null,
     referredById: ctx.referredById ?? null,
     consentWhatsapp: input.consent ?? true,
@@ -141,6 +145,7 @@ export async function createLead(
   if (!spam) lead = (await autoAssign(org, lead, settings.routing.strategy)) ?? lead;
 
   await emitEvent(org.id, "lead.created", publicLead(lead));
+  if (!spam) await enqueue(org.id, "ml_new_lead", { leadId: lead.id }, { delaySeconds: 2 });
 
   // 4. Speed-to-lead automation
   if (!spam && !ctx.skipAutomation) await startSpeedToLead(org, lead);

@@ -70,3 +70,24 @@ Run them: `npm test` (unit) · `npm run test:integration` (needs Postgres; see t
 3. **Agents control their own "click-to-call" phone number.** A malicious insider could direct bridged calls to a premium number. Consider admin approval of agent numbers.
 4. **Missing data-subject tooling** (export or delete a customer's data on request). This is needed for GDPR / India's DPDP Act before large-scale use.
 5. Before production: put the app behind a CDN/WAF, set `CLIENT_IP_HEADER` to match your host, add CAPTCHA (e.g. Turnstile) on public forms, use strong unique secrets, enable encrypted daily backups, and commission an independent penetration test.
+
+---
+
+## Addendum — 19 Dec 2026: SSO, data rights, login alerts, offline automations, uptime
+
+**New features reviewed and tested:** single sign-on (Google Workspace, Microsoft 365/Entra ID, any OIDC provider), new-device login alerts, DPDP/GDPR export (PDF/CSV) and deletion (admin and OTP-verified self-service) with legal hold, per-agency retention, encryption-key rotation, an append-only audit trail, offline ML automations (A1, A2, A4, A5, A6, A9, A11), and the zero-downtime deployment.
+
+**Security findings in the new code (all fixed):**
+
+| # | Severity | Finding | Fix | Test |
+|---|---|---|---|---|
+| B1 | **Critical** | **Cross-workspace SSO login.** Identities were keyed by the provider's `sub` alone. Two agencies' identity providers (two Okta tenants, say) can issue the same `sub`, so a user of agency B could be signed into agency A's account. Found by the integration suite. | Identities are keyed by issuer + tenant + `sub`, and an identity can only sign into its own workspace. | `never signs someone into another agency's account when two IdPs reuse the same user ID` |
+| B2 | High (prevented by design) | **Microsoft "nOAuth" email spoofing:** Microsoft's `email` claim is attacker-controllable in other tenants. | Microsoft requires the agency's pinned tenant ID; email linking and auto-provisioning are only trusted for that tenant. Google requires the verified Workspace `hd` claim. Public mail domains can't be used for company SSO; a domain can belong to only one workspace. | `validates SSO settings` |
+| B3 | Medium (prevented by design) | **Self-service privacy requests** could reveal who is a customer, or be brute-forced. | Identical response whether or not data exists; the code is never returned; 6-digit codes are hashed, expire in 10 minutes, are single-use and locked after 5 attempts; per-IP and per-contact rate limits. | `self-service: OTP-verified export and deletion…`, `locks a request after 5 wrong codes` |
+| B4 | Low | **CSV formula injection** in data exports. | Cells starting with `= + - @` are neutralised. | unit `privacy CSV export` |
+
+Other protections in the new code: the SSO flow uses PKCE, a signed state cookie, a nonce, and JWKS signature, audience and issuer checks. Enforced SSO keeps the Owner's password as break-glass. Encryption-key rotation keeps old keys readable and re-encrypts with optimistic locking. Exports are manager-only, deletions admin-only, and both are audited.
+
+**Testing now: 145 automated tests, all passing on two consecutive runs** (81 unit + 64 integration). The SSO tests run a real mock OIDC provider issuing RS256-signed ID tokens, so the complete flow is exercised. Semgrep: 0 findings. Migration safety check: passing. Load test and zero-downtime drill: see `PERFORMANCE.md`.
+
+**Still not verified with live accounts:** a real Google, Microsoft or Okta sign-in (needs your app registrations), alert emails (needs SMTP), and city lookup (needs the MaxMind database). The code paths are covered by the mock provider and by unit tests.

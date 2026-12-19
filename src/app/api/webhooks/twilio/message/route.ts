@@ -7,6 +7,7 @@ import { enqueue } from "@/lib/jobs";
 import { appUrl, getSettings } from "@/lib/settings";
 import { logActivity, notifyLeadOwner } from "@/lib/activity";
 import { emitEvent } from "@/lib/webhooks";
+import { onInboundMessage } from "@/lib/ml/automate";
 
 const EMPTY = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
 const reply = () => new Response(EMPTY, { headers: { "Content-Type": "text/xml" } });
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
   if (!lead) {
     lead = (await createLead(org, { name: params.ProfileName || "WhatsApp contact", phone: from, source: isWa ? "whatsapp" : "sms", notes: text }, { skipAutomation: true })).lead;
   }
-  await db.message.create({
+  const message = await db.message.create({
     data: { organizationId: org.id, leadId: lead.id, channel: isWa ? "WHATSAPP" : "SMS", direction: "INBOUND", from, body: text || "(media)", status: "received", providerId: params.MessageSid },
   });
   await db.lead.update({ where: { id: lead.id }, data: { heatScore: { increment: 1 } } });
@@ -43,6 +44,9 @@ export async function POST(req: Request) {
     await db.lead.update({ where: { id: lead.id }, data: { consentWhatsapp: true, consentSms: true, doNotContact: false } });
     return reply();
   }
+  // Offline intent model (A1) + requirement extraction (A2): no tokens, sub-millisecond
+  if (text && !/^[1-5]$/.test(text)) await onInboundMessage(org, lead, message);
+
   // Visit feedback reply (a single 1-5 digit after a recent visit)
   if (/^[1-5]$/.test(text)) {
     const visit = await db.siteVisit.findFirst({ where: { leadId: lead.id, scheduledAt: { lte: new Date() }, rating: null }, orderBy: { scheduledAt: "desc" } });

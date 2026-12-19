@@ -45,6 +45,20 @@ const settingsPatch = z
       .strict(),
     templates: z.record(z.string().regex(/^[a-zA-Z]+$/).max(40), text(1500)),
     routing: z.object({ strategy: z.enum(["round_robin", "area_match"]) }).strict(),
+    retention: z
+      .object({
+        lostLeadAnonymizeDays: z.number().int().min(0).max(3650),
+        spamDeleteDays: z.number().int().min(0).max(3650),
+        callRecordingDays: z.number().int().min(0).max(3650),
+        messageDays: z.number().int().min(0).max(3650),
+        legalHoldYears: z.number().int().min(0).max(15),
+      })
+      .partial()
+      .strict(),
+    ml: z
+      .object({ intentActions: z.boolean(), autoExtract: z.boolean(), winPredictor: z.boolean(), bestCallTime: z.boolean(), duplicateFinder: z.boolean(), noShowPredictor: z.boolean(), spamLearner: z.boolean() })
+      .partial()
+      .strict(),
     channels: z
       .object({ twilioPhoneNumber: text(30), twilioWhatsappNumber: text(30), emailFrom: z.string().email().max(200).or(z.literal("")) })
       .partial()

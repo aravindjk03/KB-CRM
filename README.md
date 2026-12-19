@@ -19,9 +19,27 @@ Every lead is called within 60 seconds, followed up on WhatsApp automatically, s
 - **Customers:** public pages and the enquiry form are translated, and the form asks for the customer's preferred language. That language then drives the welcome WhatsApp/SMS, missed-call, visit-reminder and feedback templates (`src/lib/locale.ts`). It also drives the **AI phone agent**, which uses `hi-IN` speech with the Polly.Aditi voice for Hindi and `ta-IN` with a Google Tamil voice for Tamil. The WhatsApp AI assistant replies in whatever language the customer writes in.
 - "Ask your data" accepts questions in any of the three languages.
 
+## Security, privacy & smart automations (Dec 2026)
+
+- **Single sign-on:** Google Workspace, Microsoft 365, or any OIDC provider (Okta, Zoho, Auth0, Keycloak, OneLogin…). Auto-create staff accounts from your company domain, and optionally require SSO (the Owner keeps a password as break-glass). Configure it in **Settings → Security & privacy**.
+- **Login alerts:** an email for every sign-in from a new device, with IP, browser and (optionally) city.
+- **Customer data rights (DPDP/GDPR):** export as PDF or CSV and delete (anonymise), from the lead page or the customer's own OTP-verified page at `/privacy/<agency-slug>`. Won deals go on legal hold (8 years by default), then are cleaned automatically. Every action goes in the audit trail.
+- **Retention and key rotation:** nightly clean-up rules per agency; zero-downtime encryption-key rotation via `ENCRYPTION_KEYS`.
+- **Offline smart automations:** tiny models running on your own server, with no AI tokens:
+  - **A1** understands WhatsApp replies (visit, reschedule, call me, not interested) and creates tasks or pauses follow-ups;
+  - **A2** fills budget, BHK and area from messages and notes;
+  - **A4** predicts each lead's win chance and why;
+  - **A5** schedules call retries at the hours leads actually answer;
+  - **A6** finds the same person entered twice and lets you merge;
+  - **A9** flags site visits likely to be missed;
+  - **A11** learns your spam patterns.
+
+  They retrain nightly; switch them on or off in **Automations**.
+- **Uptime:** two app copies behind Caddy, rolling deploys, health checks, daily backups. See [PERFORMANCE.md](PERFORMANCE.md).
+
 ## Testing & audit
 
-- `npm test`: 56 unit tests. `npm run test:integration`: 44 tests against a real server and Postgres (see `scripts/test-integration.sh`). `npm run test:all`: type-check, lint and both suites.
+- `npm test`: 81 unit tests. `npm run test:integration`: 64 tests against a real server and Postgres (see `scripts/test-integration.sh`). `npm run test:all`: type-check, lint and both suites.
 - CI runs all of it on every push (`.github/workflows/ci.yml`).
 - Full code audit: [AUDIT.md](AUDIT.md).
 

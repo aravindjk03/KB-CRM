@@ -1,0 +1,126 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { KeyRound, RefreshCw, ShieldCheck } from "lucide-react";
+import { api, CopyField, ErrorText } from "@/components/client";
+
+type Sso = { enforce?: boolean; providers?: string[]; allowedDomains?: string[]; autoProvision?: boolean; defaultRole?: string; microsoftTenantId?: string; oidc?: { issuer?: string; clientId?: string; label?: string } };
+
+export function SsoSettings({ initial, platform, callbackUrl, oidcSecretSet }: { initial: Sso; platform: string[]; callbackUrl: string; oidcSecretSet: boolean }) {
+  const router = useRouter();
+  const [s, setS] = useState<Sso>({ providers: [], allowedDomains: [], defaultRole: "AGENT", ...initial, oidc: { issuer: "", clientId: "", label: "", ...(initial.oidc ?? {}) } });
+  const [secret, setSecret] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const toggle = (p: string) => setS({ ...s, providers: s.providers?.includes(p) ? s.providers.filter((x) => x !== p) : [...(s.providers ?? []), p] });
+  return (
+    <section className="card space-y-4 p-5">
+      <h2 className="flex items-center gap-2 text-sm font-semibold"><KeyRound className="h-4 w-4 text-muted" />Single sign-on (SSO)</h2>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {[
+          ["google", "Google Workspace", platform.includes("google")],
+          ["microsoft", "Microsoft 365 / Entra ID", platform.includes("microsoft")],
+          ["oidc", "Other (Okta, Zoho, Auth0, Keycloak, OneLogin…)", true],
+        ].map(([id, label, available]) => (
+          <label key={id as string} className={`flex items-start gap-2 rounded-md border border-border p-3 text-sm ${available ? "" : "opacity-50"}`}>
+            <input type="checkbox" disabled={!available} checked={s.providers?.includes(id as string)} onChange={() => toggle(id as string)} className="mt-0.5" />
+            <span>{label as string}{!available && <span className="block text-[11px] text-muted">platform owner must add client ID/secret</span>}</span>
+          </label>
+        ))}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div><label className="label">Company email domains (comma separated)</label><input className="input" value={(s.allowedDomains ?? []).join(", ")} onChange={(e) => setS({ ...s, allowedDomains: e.target.value.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean) })} placeholder="abcrealty.com" /></div>
+        {s.providers?.includes("microsoft") && <div><label className="label">Microsoft tenant ID (required)</label><input className="input" value={s.microsoftTenantId ?? ""} onChange={(e) => setS({ ...s, microsoftTenantId: e.target.value.trim() })} placeholder="00000000-0000-0000-0000-000000000000" /></div>}
+      </div>
+      {s.providers?.includes("oidc") && (
+        <div className="grid gap-3 rounded-md bg-background p-3 sm:grid-cols-2">
+          <div><label className="label">Issuer URL</label><input className="input" value={s.oidc?.issuer ?? ""} onChange={(e) => setS({ ...s, oidc: { ...s.oidc, issuer: e.target.value.trim() } })} placeholder="https://yourco.okta.com" /></div>
+          <div><label className="label">Button label</label><input className="input" value={s.oidc?.label ?? ""} onChange={(e) => setS({ ...s, oidc: { ...s.oidc, label: e.target.value } })} placeholder="Okta" /></div>
+          <div><label className="label">Client ID</label><input className="input" value={s.oidc?.clientId ?? ""} onChange={(e) => setS({ ...s, oidc: { ...s.oidc, clientId: e.target.value.trim() } })} /></div>
+          <div><label className="label">Client secret {oidcSecretSet && <span className="text-emerald-600">● set</span>}</label><input className="input" type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={oidcSecretSet ? "•••••••• (type to replace)" : ""} /></div>
+        </div>
+      )}
+      <div className="grid gap-2 text-sm">
+        <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(s.autoProvision)} onChange={(e) => setS({ ...s, autoProvision: e.target.checked })} /> Create accounts automatically for people from these domains, as
+          <select className="rounded border border-border bg-card px-1 py-0.5 text-xs" value={s.defaultRole} onChange={(e) => setS({ ...s, defaultRole: e.target.value })}>{["AGENT", "TELECALLER", "MANAGER", "ADMIN"].map((r) => <option key={r}>{r}</option>)}</select>
+        </label>
+        <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(s.enforce)} onChange={(e) => setS({ ...s, enforce: e.target.checked })} /> Require SSO — turn off password login for everyone except the Owner (break-glass)</label>
+      </div>
+      <CopyField label="Redirect / callback URL to register with your identity provider" value={callbackUrl} />
+      <div>
+        <button
+          className="btn-primary"
+          onClick={async () => {
+            setErr(null);
+            try {
+              if (secret) await api("/api/settings/secrets", "PATCH", { oidcClientSecret: secret });
+              await api("/api/settings/sso", "PATCH", { enforce: Boolean(s.enforce), providers: s.providers ?? [], allowedDomains: s.allowedDomains ?? [], autoProvision: Boolean(s.autoProvision), defaultRole: s.defaultRole ?? "AGENT", microsoftTenantId: s.microsoftTenantId ?? "", oidc: s.oidc ?? {} });
+              setSecret("");
+              setMsg("Saved ✔");
+              setTimeout(() => setMsg(null), 2000);
+              router.refresh();
+            } catch (e) {
+              setErr(e instanceof Error ? e.message : String(e));
+            }
+          }}
+        >
+          Save SSO settings
+        </button>
+        {msg && <span className="ml-3 text-sm text-emerald-600">{msg}</span>}
+        <ErrorText error={err} />
+      </div>
+    </section>
+  );
+}
+
+type Retention = { lostLeadAnonymizeDays: number; spamDeleteDays: number; callRecordingDays: number; messageDays: number; legalHoldYears: number };
+
+export function RetentionSettings({ initial }: { initial: Retention }) {
+  const [r, setR] = useState(initial);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const field = (k: keyof Retention, label: string, unit: string) => (
+    <div><label className="label">{label}</label><div className="flex items-center gap-2"><input type="number" min={0} className="input" value={r[k]} onChange={(e) => setR({ ...r, [k]: Number(e.target.value) })} /><span className="text-xs text-muted">{unit}</span></div></div>
+  );
+  return (
+    <section className="card space-y-4 p-5">
+      <h2 className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-muted" />Data retention (runs automatically every night)</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {field("lostLeadAnonymizeDays", "Anonymise lost leads after", "days inactive (0 = never)")}
+        {field("spamDeleteDays", "Delete spam leads after", "days")}
+        {field("callRecordingDays", "Delete call recordings & transcripts after", "days")}
+        {field("messageDays", "Redact message history after", "days")}
+        {field("legalHoldYears", "Keep booked / won deals (legal hold)", "years")}
+      </div>
+      <p className="text-xs text-muted">Anonymising removes name, phone, email, messages and recordings but keeps the anonymous deal record, so reports stay accurate. Deals under legal hold are kept until the hold ends, then cleaned automatically.</p>
+      <div>
+        <button className="btn-primary" onClick={async () => { setErr(null); try { await api("/api/settings", "PATCH", { settings: { retention: r } }); setMsg("Saved ✔"); setTimeout(() => setMsg(null), 2000); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } }}>Save retention rules</button>
+        {msg && <span className="ml-3 text-sm text-emerald-600">{msg}</span>}
+        <ErrorText error={err} />
+      </div>
+    </section>
+  );
+}
+
+export function KeyRotation({ current, stored }: { current: number; stored: number | null }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const upToDate = stored === null || stored === current;
+  return (
+    <section className="card space-y-3 p-5">
+      <h2 className="flex items-center gap-2 text-sm font-semibold"><RefreshCw className="h-4 w-4 text-muted" />Encryption key rotation</h2>
+      <p className="text-sm">Current key: <b>v{current}</b> · your stored credentials use: <b>{stored === null ? "—" : `v${stored}`}</b> {upToDate ? <span className="text-emerald-600">✓ up to date</span> : <span className="text-amber-600">● older key</span>}</p>
+      <p className="text-xs text-muted">To rotate: the platform owner adds a new key first in <code>ENCRYPTION_KEYS</code> (e.g. <code>v2:newsecret,v1:oldsecret</code>) and restarts. Old data stays readable; click below (or wait for the nightly job) to re-encrypt with the new key. No downtime.</p>
+      <div>
+        <button className="btn-secondary" disabled={busy} onClick={async () => { setBusy(true); setErr(null); try { const r = await api<{ updated: number; keyVersion: number }>("/api/admin/keys", "POST"); setMsg(r.updated ? `Re-encrypted with key v${r.keyVersion}` : "Already up to date"); router.refresh(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } }}>
+          {busy ? "Working…" : "Re-encrypt now"}
+        </button>
+        {msg && <span className="ml-3 text-sm text-emerald-600">{msg}</span>}
+        <ErrorText error={err} />
+      </div>
+    </section>
+  );
+}

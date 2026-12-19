@@ -62,6 +62,7 @@ export default async function Listings({ params, searchParams }: { params: Promi
           <LeadCaptureForm slug={slug} source="website:listings" />
         </aside>
       </main>
+      <footer className="border-t border-border py-6 text-center text-xs text-muted"><Link href={`/privacy/${org.slug}`} className="hover:text-brand">{t("pubPrivacy.link")}</Link></footer>
     </div>
   );
 }

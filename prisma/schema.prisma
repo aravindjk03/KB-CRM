@@ -88,6 +88,10 @@ model Organization {
   settings             Json      @default("{}")
   // Per-tenant provider credentials, AES-256-GCM encrypted (lib/crypto.ts)
   secrets              String?
+  // Encryption key version used for `secrets` (key rotation)
+  secretsKeyVersion    Int       @default(1)
+  // SSO: { enforce, allowedDomains[], autoProvision, defaultRole, providers[], oidc:{issuer,clientId} } (client secret lives in `secrets`)
+  sso                  Json      @default("{}")
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
@@ -107,6 +111,10 @@ model Organization {
   trackingLinks  TrackingLink[]
   notifications  Notification[]
   sequences      Sequence[]
+  auditLogs      AuditLog[]
+  dataRequests   DataRequest[]
+  mlModels       MlModel[]
+  duplicates     DuplicateSuggestion[]
 }
 
 model User {
@@ -133,6 +141,8 @@ model User {
   activities    Activity[]
   visits        SiteVisit[]
   notifications Notification[]
+  identities    UserIdentity[]
+  loginEvents   LoginEvent[]
 
   @@index([organizationId])
 }
@@ -182,6 +192,13 @@ model Lead {
   nextFollowUpAt DateTime?
   heatScore      Int          @default(0) // engagement from tracked links
   externalId     String?
+  // AI-lite (offline models)
+  winProb        Float?       // A4 conversion predictor, 0..1
+  winFactors     Json?        // top contributing factors
+  spamProb       Float?       // A11 learned spam probability
+  // Privacy
+  anonymizedAt   DateTime?
+  legalHoldUntil DateTime?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -198,6 +215,8 @@ model Lead {
   @@index([organizationId, phoneNormalized])
   @@index([organizationId, email])
   @@index([assignedToId])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, score])
 }
 
 model PropertyOwner {
@@ -314,6 +333,7 @@ model SiteVisit {
   checkInLng     Float?
   feedback       String?
   rating         Int?
+  noShowRisk     Float?       // A9 predictor, 0..1
   createdAt      DateTime     @default(now())
 
   @@index([organizationId, scheduledAt])
@@ -361,6 +381,10 @@ model Message {
   providerId     String?
   aiGenerated    Boolean      @default(false)
   error          String?
+  // A1 intent classifier
+  intent         String?
+  intentScore    Float?
+  intentLabel    String?      // agent-corrected label (training data)
   createdAt      DateTime     @default(now())
 
   @@index([organizationId, createdAt])
@@ -490,4 +514,102 @@ model RateLimit {
   key     String   @id
   count   Int      @default(0)
   resetAt DateTime
+}
+
+model UserIdentity {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider  String   // google | microsoft | oidc
+  subject   String   // stable id from the identity provider
+  email     String
+  createdAt DateTime @default(now())
+
+  @@unique([provider, subject])
+  @@index([userId])
+}
+
+model LoginEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method    String   // password | google | microsoft | oidc
+  ip        String?
+  userAgent String?
+  deviceId  String?
+  city      String?
+  country   String?
+  newDevice Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+// Append-only audit trail (who did what, when, from where)
+model AuditLog {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  actorType      String       // user | customer | system | api
+  actorId        String?
+  actorLabel     String?
+  action         String       // e.g. privacy.export, privacy.anonymize, auth.sso_login, keys.reencrypt
+  targetType     String?
+  targetId       String?
+  meta           Json?
+  ip             String?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, targetType, targetId])
+}
+
+// DPDP / GDPR data-subject requests
+model DataRequest {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leadId         String?
+  type           String       // export | delete
+  channel        String       // admin | self_service
+  status         String       @default("pending") // pending | verified | completed | on_hold | rejected
+  contact        String?      // phone/email used for self-service verification
+  otpHash        String?
+  otpExpiresAt   DateTime?
+  attempts       Int          @default(0)
+  verifiedAt     DateTime?
+  scheduledFor   DateTime?    // delete during legal hold → anonymise when hold ends
+  completedAt    DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, status])
+}
+
+// Tiny per-agency models trained nightly on CPU (no tokens)
+model MlModel {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kind           String       // intent | spam | win | noshow | calltime
+  data           Json
+  metrics        Json?
+  trainedAt      DateTime     @default(now())
+
+  @@unique([organizationId, kind])
+}
+
+// A6 fuzzy duplicate suggestions
+model DuplicateSuggestion {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leadAId        String
+  leadBId        String
+  score          Float
+  reasons        String[]     @default([])
+  status         String       @default("open") // open | merged | dismissed
+  createdAt      DateTime     @default(now())
+
+  @@unique([leadAId, leadBId])
+  @@index([organizationId, status])
 }

@@ -11,6 +11,8 @@ import { getT } from "@/i18n/server";
 import { LOCALE } from "@/i18n";
 import { Bot, CalendarCheck2, Clock, Gift, Home, ListTodo, Phone, TrendingUp, UserRound } from "lucide-react";
 import { LeadActions, LeadEditor, NoteBox, ShareProperty } from "./lead-client";
+import { Duplicates, Messages, PrivacyActions, WinChance } from "./lead-extras";
+import { isAdmin } from "@/lib/auth";
 import { NewTask } from "../../tasks/new-task";
 import { TaskCheck } from "../../tasks/task-check";
 
@@ -38,6 +40,15 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
     },
   });
   if (!lead) notFound();
+  const [dups, inbound] = await Promise.all([
+    db.duplicateSuggestion.findMany({ where: { organizationId: org.id, status: "open", OR: [{ leadAId: lead.id }, { leadBId: lead.id }] }, take: 5 }),
+    db.message.findMany({ where: { leadId: lead.id, direction: "INBOUND" }, orderBy: { createdAt: "desc" }, take: 8 }),
+  ]);
+  const others = await db.lead.findMany({ where: { id: { in: dups.map((d) => (d.leadAId === lead.id ? d.leadBId : d.leadAId)) } }, select: { id: true, name: true, phoneNormalized: true } });
+  const dupItems = dups.flatMap((d) => {
+    const o = others.find((x) => x.id === (d.leadAId === lead.id ? d.leadBId : d.leadAId));
+    return o ? [{ id: d.id, other: { id: o.id, name: o.name, phone: o.phoneNormalized }, score: d.score, reasons: d.reasons, keepId: lead.id }] : [];
+  });
   const [agents, properties, opens] = await Promise.all([
     isManager(user) ? db.user.findMany({ where: { organizationId: org.id, active: true }, select: { id: true, name: true } }) : Promise.resolve([]),
     db.property.findMany({ where: { organizationId: org.id, status: "AVAILABLE" }, take: 300 }),
@@ -73,7 +84,9 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          {isManager(user) && <Duplicates items={dupItems} />}
           <NoteBox leadId={lead.id} />
+          <Messages items={inbound.map((m) => ({ id: m.id, body: m.body, at: m.createdAt.toISOString(), channel: m.channel, intent: m.intentLabel ?? m.intent, score: m.intentScore, labelled: Boolean(m.intentLabel) }))} />
           <Card icon={Clock} title={`${t("lead.timeline")} (${lead.activities.length})`}>
             {lead.activities.length === 0 ? <Empty>—</Empty> : (
               <ol className="relative space-y-4 border-l border-border pl-5">
@@ -116,6 +129,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
         <div className="space-y-6">
           <LeadEditor lead={JSON.parse(JSON.stringify(lead))} agents={agents} currency={org.currency} />
           <Card icon={TrendingUp} title={t("lead.engagement")}>
+            <div className="mb-3"><WinChance prob={lead.winProb} factors={lead.winFactors as { factor: string; effect: number }[] | null} /></div>
             <div className="grid grid-cols-2 gap-3 text-center">
               <div className="rounded-md bg-background p-3"><div className="text-xl font-semibold">{opens._sum.opens ?? 0}</div><div className="text-xs text-muted">{t("lead.linkOpens")}</div></div>
               <div className="rounded-md bg-background p-3"><div className="text-xl font-semibold">{lead.heatScore}</div><div className="text-xs text-muted">{t("lead.heat")}</div></div>
@@ -168,6 +182,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               </ul>
             )}
           </Card>
+          <PrivacyActions leadId={lead.id} isAdmin={isAdmin(user)} isManager={isManager(user)} anonymizedAt={lead.anonymizedAt?.toISOString() ?? null} holdUntil={lead.legalHoldUntil?.toISOString() ?? null} />
           <Card icon={Gift} title={t("lead.referrals")}>
             <CopyField value={appUrl(`/r/${lead.referralCode}`)} label={t("lead.referralLink")} />
             {lead.referrals.length > 0 && (

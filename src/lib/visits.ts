@@ -53,6 +53,11 @@ export async function scheduleVisit(
     dedupeKey: `visit_feedback:${visit.id}`,
   });
   await rescore(lead.id);
+  if (getSettings(org).ml.noShowPredictor) {
+    const { noShowRisk } = await import("./ml/noshow");
+    const risk = await noShowRisk({ ...visit, lead }, org.timezone).catch(() => null);
+    if (risk !== null) await db.siteVisit.update({ where: { id: visit.id }, data: { noShowRisk: Math.round(risk * 100) / 100 } });
+  }
   await emitEvent(org.id, "visit.scheduled", { visitId: visit.id, leadId: lead.id, propertyId: property?.id ?? null, scheduledAt: opts.scheduledAt });
   return visit;
 }

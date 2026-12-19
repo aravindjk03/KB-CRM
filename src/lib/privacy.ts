@@ -1,0 +1,264 @@
+/**
+ * Data-subject rights (India DPDP Act 2023 / EU GDPR):
+ *  - export: everything we hold about a customer, as PDF or CSV
+ *  - delete: anonymise personal data while keeping anonymous deal statistics
+ *  - legal hold: booked/won deals keep records for `legalHoldYears`, then are anonymised automatically
+ *  - retention: per-agency automatic clean-up of old personal data
+ * Every action is written to the audit log.
+ */
+import fs from "fs";
+import path from "path";
+import PDFDocument from "pdfkit";
+import type { Lead, Organization } from "@prisma/client";
+import { db } from "./db";
+import { audit, type Actor } from "./audit";
+import { getSettings } from "./settings";
+import { sha256 } from "./crypto";
+import { normalizePhone } from "./phone";
+
+// ---------------------------------------------------------------- export
+
+export async function collectLeadData(organizationId: string, leadId: string) {
+  const lead = await db.lead.findFirst({
+    where: { id: leadId, organizationId },
+    include: {
+      activities: { orderBy: { createdAt: "asc" } },
+      messages: { orderBy: { createdAt: "asc" } },
+      calls: { orderBy: { createdAt: "asc" } },
+      visits: { orderBy: { scheduledAt: "asc" }, include: { property: { select: { title: true, locality: true, city: true } } } },
+      interests: { include: { property: { select: { title: true, locality: true, city: true, price: true } } } },
+      tasks: true,
+      assignedTo: { select: { name: true } },
+      organization: { select: { name: true } },
+    },
+  });
+  if (!lead) return null;
+  return {
+    exportedAt: new Date().toISOString(),
+    agency: lead.organization.name,
+    profile: {
+      name: lead.name,
+      phone: lead.phoneNormalized ?? lead.phone,
+      email: lead.email,
+      source: lead.source,
+      stage: lead.stage,
+      intent: lead.intent,
+      budgetMin: lead.budgetMin,
+      budgetMax: lead.budgetMax,
+      locations: lead.locations,
+      propertyTypes: lead.propertyTypes,
+      bedrooms: lead.bedrooms,
+      timeline: lead.timeline,
+      needsLoan: lead.needsLoan,
+      language: lead.language,
+      notes: lead.notes,
+      consent: { call: lead.consentCall, whatsapp: lead.consentWhatsapp, sms: lead.consentSms, email: lead.consentEmail, doNotContact: lead.doNotContact },
+      assignedAgent: lead.assignedTo?.name ?? null,
+      createdAt: lead.createdAt.toISOString(),
+    },
+    messages: lead.messages.map((m) => ({ at: m.createdAt.toISOString(), channel: m.channel, direction: m.direction, body: m.body })),
+    calls: lead.calls.map((c) => ({ at: c.createdAt.toISOString(), direction: c.direction, type: c.mode, durationSec: c.durationSec, summary: c.summary, transcript: c.transcript })),
+    visits: lead.visits.map((v) => ({ at: v.scheduledAt.toISOString(), status: v.status, property: v.property ? `${v.property.title}, ${v.property.locality}` : null, rating: v.rating, feedback: v.feedback })),
+    propertiesShared: lead.interests.map((i) => ({ property: `${i.property.title}, ${i.property.locality}`, status: i.status })),
+    activity: lead.activities.map((a) => ({ at: a.createdAt.toISOString(), event: a.title, detail: a.body })),
+  };
+}
+
+export type LeadExport = NonNullable<Awaited<ReturnType<typeof collectLeadData>>>;
+
+function csvCell(v: unknown) {
+  let s = v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // spreadsheet formula injection guard
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** One CSV with a `section` column so it opens cleanly in Excel / Google Sheets. */
+export function toCsv(d: LeadExport): string {
+  const rows: unknown[][] = [["section", "date", "field_or_type", "detail_1", "detail_2"]];
+  for (const [k, v] of Object.entries(d.profile)) rows.push(["profile", "", k, v, ""]);
+  for (const m of d.messages) rows.push(["message", m.at, `${m.channel} ${m.direction}`, m.body, ""]);
+  for (const c of d.calls) rows.push(["call", c.at, `${c.type} ${c.direction}`, c.summary, c.durationSec]);
+  for (const v of d.visits) rows.push(["site_visit", v.at, v.status, v.property, v.feedback]);
+  for (const p of d.propertiesShared) rows.push(["property_shared", "", p.status, p.property, ""]);
+  for (const a of d.activity) rows.push(["activity", a.at, a.event, a.detail, ""]);
+  return "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n"); // BOM so Excel reads Hindi/Tamil correctly
+}
+
+const FONT_DIR = path.join(process.cwd(), "node_modules", "@fontsource");
+const FONTS = {
+  latin: path.join(FONT_DIR, "noto-sans/files/noto-sans-latin-400-normal.woff"),
+  latinBold: path.join(FONT_DIR, "noto-sans/files/noto-sans-latin-700-normal.woff"),
+  deva: path.join(FONT_DIR, "noto-sans-devanagari/files/noto-sans-devanagari-devanagari-400-normal.woff"),
+  tamil: path.join(FONT_DIR, "noto-sans-tamil/files/noto-sans-tamil-tamil-400-normal.woff"),
+};
+
+/** Splits text into runs per script so each run uses a font that has its glyphs (with proper Indic shaping). */
+function runs(text: string): { font: "latin" | "deva" | "tamil"; text: string }[] {
+  const out: { font: "latin" | "deva" | "tamil"; text: string }[] = [];
+  for (const ch of Array.from(text)) {
+    const cp = ch.codePointAt(0)!;
+    const font = (cp >= 0x0900 && cp <= 0x097f) || cp === 0x20b9 ? "deva" : cp >= 0x0b80 && cp <= 0x0bff ? "tamil" : "latin";
+    // keep spaces/punctuation inside the current Indic run so shaping isn't broken mid-word
+    const last = out[out.length - 1];
+    if (last && (last.font === font || (font === "latin" && /\s/.test(ch) && last.font !== "latin"))) last.text += ch;
+    else out.push({ font, text: ch });
+  }
+  return out;
+}
+
+export async function toPdf(d: LeadExport): Promise<Buffer> {
+  const doc = new PDFDocument({ size: "A4", margin: 50, info: { Title: `Personal data export — ${d.profile.name}`, Author: d.agency } });
+  doc.registerFont("latin", fs.readFileSync(FONTS.latin));
+  doc.registerFont("bold", fs.readFileSync(fs.existsSync(FONTS.latinBold) ? FONTS.latinBold : FONTS.latin));
+  doc.registerFont("deva", fs.readFileSync(FONTS.deva));
+  doc.registerFont("tamil", fs.readFileSync(FONTS.tamil));
+  const chunks: Buffer[] = [];
+  doc.on("data", (c: Buffer) => chunks.push(c));
+  const done = new Promise<Buffer>((r) => doc.on("end", () => r(Buffer.concat(chunks))));
+
+  const write = (text: string, size = 10, color = "#0f1b2d") => {
+    const parts = runs(text || "—");
+    doc.fontSize(size).fillColor(color);
+    parts.forEach((p, i) => doc.font(p.font).text(p.text, { continued: i < parts.length - 1 }));
+  };
+  const heading = (t: string) => {
+    doc.moveDown(0.8).font("bold").fontSize(13).fillColor("#1d4ed8").text(t);
+    doc.moveTo(doc.x, doc.y + 2).lineTo(545, doc.y + 2).strokeColor("#e3e8f0").stroke().moveDown(0.4);
+  };
+
+  doc.font("bold").fontSize(18).fillColor("#0b1b33").text("Personal data export");
+  write(`${d.agency} · generated ${new Date(d.exportedAt).toUTCString()}`, 9, "#5b6b82");
+  write("This document contains all personal data we hold about you, provided under your right to access (DPDP Act 2023 / GDPR Art. 15).", 9, "#5b6b82");
+
+  heading("Profile");
+  for (const [k, v] of Object.entries(d.profile)) write(`${k}: ${typeof v === "object" && v !== null ? JSON.stringify(v) : (v ?? "—")}`);
+  heading(`Messages (${d.messages.length})`);
+  for (const m of d.messages) write(`${m.at.slice(0, 16).replace("T", " ")} · ${m.channel} ${m.direction.toLowerCase()}: ${m.body}`);
+  heading(`Calls (${d.calls.length})`);
+  for (const c of d.calls) write(`${c.at.slice(0, 16).replace("T", " ")} · ${c.type} ${c.direction.toLowerCase()} · ${c.durationSec ?? 0}s${c.summary ? ` — ${c.summary}` : ""}`);
+  heading(`Site visits (${d.visits.length})`);
+  for (const v of d.visits) write(`${v.at.slice(0, 16).replace("T", " ")} · ${v.status} · ${v.property ?? "consultation"}${v.rating ? ` · rated ${v.rating}/5` : ""}${v.feedback ? ` — ${v.feedback}` : ""}`);
+  heading(`Properties shared (${d.propertiesShared.length})`);
+  for (const p of d.propertiesShared) write(`${p.property} (${p.status})`);
+  heading(`Activity history (${d.activity.length})`);
+  for (const a of d.activity) write(`${a.at.slice(0, 16).replace("T", " ")} · ${a.event}${a.detail ? ` — ${a.detail}` : ""}`, 9);
+  doc.end();
+  return done;
+}
+
+export async function exportLead(org: Organization, leadId: string, format: "pdf" | "csv", actor: Actor, ip?: string | null) {
+  const data = await collectLeadData(org.id, leadId);
+  if (!data) return null;
+  const body = format === "pdf" ? await toPdf(data) : Buffer.from(toCsv(data), "utf8");
+  await audit(org.id, actor, "privacy.export", { type: "lead", id: leadId }, { format }, ip);
+  const safe = data.profile.name.replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 40) || "customer";
+  return { body, filename: `personal-data-${safe}.${format}`, contentType: format === "pdf" ? "application/pdf" : "text/csv; charset=utf-8" };
+}
+
+// ---------------------------------------------------------------- delete / anonymise
+
+export function legalHoldUntil(org: Pick<Organization, "settings">, lead: Pick<Lead, "stage" | "updatedAt" | "legalHoldUntil">): Date | null {
+  if (lead.legalHoldUntil) return lead.legalHoldUntil;
+  if (lead.stage !== "BOOKED" && lead.stage !== "CLOSED_WON") return null;
+  const years = getSettings(org).retention.legalHoldYears;
+  const d = new Date(lead.updatedAt);
+  d.setFullYear(d.getFullYear() + years);
+  return d;
+}
+
+/**
+ * Removes personal data but keeps the anonymous business record (stage, deal value, source, dates)
+ * so reports stay correct. Irreversible.
+ */
+export async function anonymizeLead(organizationId: string, leadId: string, actor: Actor, reason: string, ip?: string | null) {
+  const lead = await db.lead.findFirst({ where: { id: leadId, organizationId } });
+  if (!lead || lead.anonymizedAt) return false;
+  const label = `Deleted customer #${lead.id.slice(-6)}`;
+  await db.$transaction([
+    db.lead.update({
+      where: { id: lead.id },
+      data: {
+        name: label, phone: null, phoneNormalized: null, email: null, notes: null, tags: [], locations: [], externalId: null,
+        scoreReason: null, winFactors: undefined, doNotContact: true, consentCall: false, consentWhatsapp: false, consentSms: false, consentEmail: false,
+        anonymizedAt: new Date(), referralCode: sha256(`${lead.id}:${Date.now()}`).slice(0, 64),
+      },
+    }),
+    db.message.updateMany({ where: { leadId: lead.id }, data: { body: "[deleted]", to: null, from: null, subject: null } }),
+    db.call.updateMany({ where: { leadId: lead.id }, data: { transcript: [], summary: null, recordingUrl: null, extracted: undefined } }),
+    db.activity.updateMany({ where: { leadId: lead.id }, data: { body: null, meta: undefined } }),
+    db.siteVisit.updateMany({ where: { leadId: lead.id }, data: { feedback: null, checkInLat: null, checkInLng: null } }),
+    db.trackingLink.deleteMany({ where: { leadId: lead.id } }),
+    db.sequenceEnrollment.updateMany({ where: { leadId: lead.id }, data: { status: "stopped" } }),
+    db.job.updateMany({ where: { organizationId, status: "PENDING", payload: { path: ["leadId"], equals: lead.id } }, data: { status: "CANCELLED" } }),
+    db.duplicateSuggestion.deleteMany({ where: { OR: [{ leadAId: lead.id }, { leadBId: lead.id }] } }),
+  ]);
+  await audit(organizationId, actor, "privacy.anonymize", { type: "lead", id: lead.id }, { reason }, ip);
+  return true;
+}
+
+/** Delete request: anonymise now, or schedule it for when the legal hold ends. */
+export async function requestDeletion(org: Organization, leadId: string, actor: Actor, channel: "admin" | "self_service", ip?: string | null) {
+  const lead = await db.lead.findFirst({ where: { id: leadId, organizationId: org.id } });
+  if (!lead) return null;
+  const hold = legalHoldUntil(org, lead);
+  if (hold && hold > new Date()) {
+    await db.lead.update({ where: { id: lead.id }, data: { legalHoldUntil: hold, doNotContact: true, consentCall: false, consentWhatsapp: false, consentSms: false, consentEmail: false } });
+    const req = await db.dataRequest.create({ data: { organizationId: org.id, leadId, type: "delete", channel, status: "on_hold", scheduledFor: hold } });
+    await audit(org.id, actor, "privacy.delete_on_hold", { type: "lead", id: lead.id }, { until: hold.toISOString(), requestId: req.id }, ip);
+    return { status: "on_hold" as const, until: hold };
+  }
+  await anonymizeLead(org.id, leadId, actor, channel === "self_service" ? "customer request (verified)" : "customer request via agency", ip);
+  await db.dataRequest.create({ data: { organizationId: org.id, leadId, type: "delete", channel, status: "completed", completedAt: new Date() } });
+  return { status: "completed" as const };
+}
+
+// ---------------------------------------------------------------- self-service verification
+
+export function otpCode() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+/** Finds the customer's record by phone or email (most recent first). */
+export async function findLeadByContact(organizationId: string, contact: string) {
+  const c = contact.trim();
+  const phone = c.includes("@") ? null : normalizePhone(c);
+  const email = c.includes("@") ? c.toLowerCase() : null;
+  if (!phone && !email) return null;
+  return db.lead.findFirst({ where: { organizationId, anonymizedAt: null, ...(phone ? { phoneNormalized: phone } : { email: email! }) }, orderBy: { createdAt: "desc" } });
+}
+
+// ---------------------------------------------------------------- retention (daily)
+
+export async function applyRetention(org: Organization) {
+  const r = getSettings(org).retention;
+  const now = Date.now();
+  const days = (n: number) => new Date(now - n * 86400_000);
+  const actor: Actor = { type: "system", label: "retention policy" };
+  const result = { anonymized: 0, spamDeleted: 0, recordingsCleared: 0, messagesRedacted: 0, holdsReleased: 0 };
+
+  if (r.lostLeadAnonymizeDays > 0) {
+    const old = await db.lead.findMany({ where: { organizationId: org.id, stage: "CLOSED_LOST", anonymizedAt: null, updatedAt: { lt: days(r.lostLeadAnonymizeDays) } }, select: { id: true }, take: 2000 });
+    for (const l of old) if (await anonymizeLead(org.id, l.id, actor, `lost lead inactive > ${r.lostLeadAnonymizeDays} days`)) result.anonymized++;
+  }
+  if (r.spamDeleteDays > 0) {
+    const del = await db.lead.deleteMany({ where: { organizationId: org.id, isSpam: true, createdAt: { lt: days(r.spamDeleteDays) } } });
+    result.spamDeleted = del.count;
+  }
+  if (r.callRecordingDays > 0) {
+    const c = await db.call.updateMany({ where: { organizationId: org.id, createdAt: { lt: days(r.callRecordingDays) }, OR: [{ recordingUrl: { not: null } }, { summary: { not: null } }] }, data: { recordingUrl: null, transcript: [], summary: null } });
+    result.recordingsCleared = c.count;
+  }
+  if (r.messageDays > 0) {
+    const m = await db.message.updateMany({ where: { organizationId: org.id, createdAt: { lt: days(r.messageDays) }, body: { not: "[deleted]" }, lead: { OR: [{ legalHoldUntil: null }, { legalHoldUntil: { lt: new Date() } }] } }, data: { body: "[deleted]" } });
+    result.messagesRedacted = m.count;
+  }
+  // delete requests that were waiting for a legal hold to end
+  const due = await db.dataRequest.findMany({ where: { organizationId: org.id, status: "on_hold", scheduledFor: { lte: new Date() } }, take: 500 });
+  for (const d of due) {
+    if (d.leadId) await anonymizeLead(org.id, d.leadId, actor, "legal hold ended");
+    await db.dataRequest.update({ where: { id: d.id }, data: { status: "completed", completedAt: new Date() } });
+    result.holdsReleased++;
+  }
+  if (Object.values(result).some(Boolean)) await audit(org.id, actor, "retention.run", null, result);
+  return result;
+}

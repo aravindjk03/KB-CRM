@@ -13,7 +13,7 @@ import { parseStage } from "@/lib/validators";
 
 export const metadata = { title: "Leads" };
 
-export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string; stage?: string; sort?: string; source?: string }> }) {
+export default async function LeadsPage({ searchParams }: { searchParams: Promise<{ q?: string; stage?: string; sort?: string; source?: string; page?: string }> }) {
   const user = await requireUser();
   const { t, lang } = await getT();
   const loc = LOCALE[lang];
@@ -25,19 +25,23 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     ...(sp.source ? { source: { startsWith: sp.source } } : {}),
     ...(sp.q ? { AND: [{ OR: [{ name: { contains: sp.q, mode: "insensitive" } }, { phone: { contains: sp.q } }, { email: { contains: sp.q, mode: "insensitive" } }, { locations: { has: sp.q } }] }] } : {}),
   };
-  const leads = await db.lead.findMany({
+  const PAGE = 100;
+  const page = Math.max(1, Math.min(1000, Number(sp.page) || 1));
+  const [total, leads] = await Promise.all([db.lead.count({ where }), db.lead.findMany({
     where,
-    orderBy: sp.sort === "score" ? [{ score: "desc" }] : [{ createdAt: "desc" }],
-    take: 300,
+    orderBy: sp.sort === "score" ? [{ score: "desc" }, { id: "asc" }] : [{ createdAt: "desc" }, { id: "asc" }],
+    take: PAGE,
+    skip: (page - 1) * PAGE,
     include: { assignedTo: { select: { name: true } } },
-  });
+  })]);
+  const pages = Math.max(1, Math.ceil(total / PAGE));
   const qs = (o: Record<string, string | undefined>) => {
-    const p = new URLSearchParams(Object.entries({ ...sp, ...o }).filter(([, v]) => v) as [string, string][]);
+    const p = new URLSearchParams(Object.entries({ ...sp, page: undefined, ...o }).filter(([, v]) => v) as [string, string][]);
     return `?${p}`;
   };
   return (
     <>
-      <PageHeader title={t("leads.title")} subtitle={t("leads.shown", { n: leads.length })} actions={<>{isManager(user) && <ImportLeads />}<NewLead /></>} />
+      <PageHeader title={t("leads.title")} subtitle={t("leads.shown", { n: total })} actions={<>{isManager(user) && <ImportLeads />}<NewLead /></>} />
       <form className="mb-4 flex flex-wrap gap-2">
         <div className="relative w-full max-w-sm"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" /><input name="q" defaultValue={sp.q} placeholder={t("leads.searchPh")} className="input pl-9" /></div>
         {sp.stage && <input type="hidden" name="stage" value={sp.stage} />}
@@ -71,7 +75,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                     <div className="text-xs text-muted">{l.phoneNormalized ?? l.phone ?? l.email}</div>
                   </td>
                   <td className="px-4 py-3"><StageBadge stage={l.stage} /></td>
-                  <td className="px-4 py-3"><ScoreBadge score={l.score} />{l.heatScore >= 3 && <TrendingUp className="ml-1 inline h-3.5 w-3.5 text-emerald-600" />}</td>
+                  <td className="px-4 py-3"><ScoreBadge score={l.score} />{l.winProb != null && <span className="ml-2 text-xs text-muted" title={t("ml.win")}>{Math.round(l.winProb * 100)}%</span>}{l.heatScore >= 3 && <TrendingUp className="ml-1 inline h-3.5 w-3.5 text-emerald-600" />}</td>
                   <td className="px-4 py-3 text-xs">
                     {[l.intent ? t(`intent.${l.intent}` as Key) : null, l.bedrooms ? `${l.bedrooms}BHK` : null, l.locations.slice(0, 2).join(", ")].filter(Boolean).join(" · ")}
                     {l.budgetMax ? <div className="text-muted">≤ {money(l.budgetMax, user.organization.currency)}</div> : null}
@@ -83,6 +87,15 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
               ))}
             </tbody>
           </table>
+          {pages > 1 && (
+            <div className="flex items-center justify-between border-t border-border px-4 py-3 text-sm">
+              <span className="text-muted">{`${page} / ${pages}`}</span>
+              <span className="flex gap-2">
+                {page > 1 && <Link className="btn-secondary px-3 py-1" href={qs({ page: String(page - 1) })}>←</Link>}
+                {page < pages && <Link className="btn-secondary px-3 py-1" href={qs({ page: String(page + 1) })}>→</Link>}
+              </span>
+            </div>
+          )}
         </div>
       )}
     </>

@@ -91,5 +91,9 @@ export async function scheduleDailyJobs() {
     await enqueue(o.id, "revive_leads", {}, { dedupeKey: `revive:${o.id}:${day}` });
     await enqueue(o.id, "daily_briefings", {}, { dedupeKey: `briefing:${o.id}:${day}` });
     await enqueue(o.id, "lifecycle_triggers", {}, { dedupeKey: `lifecycle:${o.id}:${day}` });
+    await enqueue(o.id, "train_models", {}, { dedupeKey: `train:${o.id}:${day}` });
+    await enqueue(o.id, "retention", {}, { dedupeKey: `retention:${o.id}:${day}` });
+    await enqueue(o.id, "reencrypt_secrets", {}, { dedupeKey: `reencrypt:${o.id}:${day}` });
+    await enqueue(o.id, "visit_risk", {}, { dedupeKey: `visit_risk:${o.id}:${day}` });
   }
 }

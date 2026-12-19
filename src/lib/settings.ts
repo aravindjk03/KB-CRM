@@ -1,6 +1,6 @@
 import type { Organization } from "@prisma/client";
 import { db } from "./db";
-import { decrypt, encrypt } from "./crypto";
+import { currentKeyVersion, decrypt, encrypt } from "./crypto";
 
 export type OrgSettings = {
   automation: {
@@ -38,6 +38,22 @@ export type OrgSettings = {
   };
   routing: {
     strategy: "round_robin" | "area_match";
+  };
+  retention: {
+    lostLeadAnonymizeDays: number; // anonymise lost leads after N days of inactivity (0 = never)
+    spamDeleteDays: number;
+    callRecordingDays: number; // delete recordings + transcripts
+    messageDays: number; // redact message bodies
+    legalHoldYears: number; // booked/won deals are kept this long before personal data can be removed
+  };
+  ml: {
+    intentActions: boolean; // A1: act on inbound message intent
+    autoExtract: boolean; // A2: fill budget/BHK/area from messages & notes
+    winPredictor: boolean; // A4
+    bestCallTime: boolean; // A5
+    duplicateFinder: boolean; // A6
+    noShowPredictor: boolean; // A9
+    spamLearner: boolean; // A11
   };
   channels: {
     // Phone numbers are not secrets; stored in plain settings so inbound webhooks can resolve the tenant.
@@ -88,6 +104,8 @@ export const DEFAULT_SETTINGS: OrgSettings = {
       "Hi {{name}}, thanks for visiting {{property}} today! How did you like it? Reply with a rating 1-5 or share your thoughts: {{link}}",
   },
   routing: { strategy: "area_match" },
+  retention: { lostLeadAnonymizeDays: 730, spamDeleteDays: 30, callRecordingDays: 365, messageDays: 1095, legalHoldYears: 8 },
+  ml: { intentActions: true, autoExtract: true, winPredictor: true, bestCallTime: true, duplicateFinder: true, noShowPredictor: true, spamLearner: true },
   channels: {},
 };
 
@@ -98,6 +116,7 @@ export type OrgSecrets = {
   smtpUrl?: string;
   facebookPageToken?: string;
   facebookVerifyToken?: string;
+  oidcClientSecret?: string;
 };
 
 export const SECRET_KEYS: (keyof OrgSecrets)[] = [
@@ -107,6 +126,7 @@ export const SECRET_KEYS: (keyof OrgSecrets)[] = [
   "smtpUrl",
   "facebookPageToken",
   "facebookVerifyToken",
+  "oidcClientSecret",
 ];
 
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? (T[K] extends unknown[] ? T[K] : DeepPartial<T[K]>) : T[K] };
@@ -146,6 +166,7 @@ export function getSecrets(org: Pick<Organization, "secrets">): OrgSecrets {
     smtpUrl: own.smtpUrl || process.env.SMTP_URL,
     facebookPageToken: own.facebookPageToken || process.env.FACEBOOK_PAGE_TOKEN,
     facebookVerifyToken: own.facebookVerifyToken || process.env.FACEBOOK_VERIFY_TOKEN,
+    oidcClientSecret: own.oidcClientSecret,
   };
 }
 
@@ -188,7 +209,7 @@ export async function updateSecrets(orgId: string, patch: Partial<OrgSecrets>) {
     if (v === "") delete own[k];
     else if (typeof v === "string") own[k] = v.trim();
   }
-  await db.organization.update({ where: { id: orgId }, data: { secrets: encrypt(JSON.stringify(own)) } });
+  await db.organization.update({ where: { id: orgId }, data: { secrets: encrypt(JSON.stringify(own)), secretsKeyVersion: currentKeyVersion() } });
 }
 
 export function appUrl(path = ""): string {

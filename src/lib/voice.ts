@@ -13,6 +13,7 @@ import { emitEvent } from "./webhooks";
 import { rescore } from "./leads";
 import { scheduleVisit } from "./visits";
 import { LANGUAGE_NAME, leadLang, phrase, speechFor } from "./locale";
+import { bestCallTime } from "./ml/calltime";
 
 type Turn = { role: "assistant" | "lead"; text: string; at: string };
 
@@ -336,7 +337,12 @@ export async function handleCallStatus(callId: string, params: Record<string, st
     const retry = getSettings(org).automation.retryMinutes[call.attempt - 1];
     if (call.attempt === 1) await enqueue(org.id, "missed_call_message", { leadId: lead.id });
     if (retry != null) {
-      const at = nextContactWindow(org, new Date(Date.now() + retry * 60_000));
+      let at = nextContactWindow(org, new Date(Date.now() + retry * 60_000));
+      if (getSettings(org).ml.bestCallTime) {
+        const { quietHoursStart: qs, quietHoursEnd: qe } = getSettings(org).automation;
+        const allowed = (h: number) => (qs > qe ? h < qs && h >= qe : h < qs || h >= qe);
+        at = await bestCallTime(org.id, org.timezone, at, allowed);
+      }
       await enqueue(org.id, "ai_call", { leadId: lead.id, attempt: call.attempt + 1 }, { runAt: at, dedupeKey: `ai_call:${lead.id}:${call.attempt + 1}` });
     } else {
       await enqueue(org.id, "enroll_sequences", { leadId: lead.id, trigger: "no_answer" });

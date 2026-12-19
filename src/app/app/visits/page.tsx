@@ -32,7 +32,7 @@ export default async function VisitsPage() {
               <li key={v.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <div className="text-sm">
                   <div className="font-medium">{fmt(v.scheduledAt)} · <Link href={`/app/leads/${v.leadId}`} className="hover:text-brand">{v.lead.name}</Link></div>
-                  <div className="text-xs text-muted">{v.property ? `${v.property.title}, ${v.property.locality}` : t("visits.general")} · {v.agent?.name ?? t("common.unassigned")} {v.status === "checked_in" && <Badge tone="green">{t("visits.checkedIn")}</Badge>}</div>
+                  <div className="text-xs text-muted">{v.property ? `${v.property.title}, ${v.property.locality}` : t("visits.general")} · {v.agent?.name ?? t("common.unassigned")} {v.status === "checked_in" && <Badge tone="green">{t("visits.checkedIn")}</Badge>} {v.noShowRisk != null && v.noShowRisk >= 0.35 && <Badge tone={v.noShowRisk >= 0.5 ? "red" : "amber"}>{t("ml.noshow")} {Math.round(v.noShowRisk * 100)}%</Badge>}</div>
                 </div>
                 <VisitActions id={v.id} status={v.status} />
               </li>

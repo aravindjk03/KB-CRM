@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { secretStatus, updateSecrets } from "@/lib/settings";
 
 const s = z.string().max(500).optional();
-const schema = z.object({ twilioAccountSid: s, twilioAuthToken: s, anthropicApiKey: s, smtpUrl: s, facebookPageToken: s, facebookVerifyToken: s });
+const schema = z.object({ twilioAccountSid: s, twilioAuthToken: s, anthropicApiKey: s, smtpUrl: s, facebookPageToken: s, facebookVerifyToken: s, oidcClientSecret: s }).strict();
 
 /** Write-only: values are encrypted at rest and never returned to the browser. */
 export const PATCH = route("admin", async (req, user) => {

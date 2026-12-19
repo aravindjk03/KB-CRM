@@ -37,6 +37,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Migrations are zero-downtime safe
+        run: bash scripts/check-migrations.sh
       - name: Type check
         run: npm run typecheck
       - name: Lint

@@ -13,6 +13,10 @@ import { aiConfigured } from "./ai";
 import { deliverWebhook } from "./webhooks";
 import { twilioConfigured } from "./providers/twilio";
 import { templateFor } from "./locale";
+import { sendLoginAlert } from "./login-alerts";
+import { applyRetention } from "./privacy";
+import { reencryptSecrets } from "./keys";
+import { checkVisitRisks, onNewLead, trainAll } from "./ml/automate";
 import { formatWhen } from "./visits";
 
 type Handler = (payload: Record<string, unknown>, organizationId: string) => Promise<void>;
@@ -331,5 +335,24 @@ export const JOB_HANDLERS: Record<string, Handler> = {
   assistant_reply: assistant,
   webhook_delivery: async (p) => {
     await deliverWebhook(p as never);
+  },
+  login_alert: async (p) => {
+    await sendLoginAlert(String(p.eventId));
+  },
+  ml_new_lead: async (p, orgId) => {
+    await onNewLead(await db.organization.findUniqueOrThrow({ where: { id: orgId } }), String(p.leadId));
+  },
+  train_models: async (_p, orgId) => {
+    const r = await trainAll(await db.organization.findUniqueOrThrow({ where: { id: orgId } }));
+    console.log(`[ml] trained org ${orgId} in ${r.ms}ms`, JSON.stringify(r));
+  },
+  visit_risk: async (_p, orgId) => {
+    await checkVisitRisks(await db.organization.findUniqueOrThrow({ where: { id: orgId } }));
+  },
+  retention: async (_p, orgId) => {
+    await applyRetention(await db.organization.findUniqueOrThrow({ where: { id: orgId } }));
+  },
+  reencrypt_secrets: async (_p, orgId) => {
+    await reencryptSecrets(orgId);
   },
 };

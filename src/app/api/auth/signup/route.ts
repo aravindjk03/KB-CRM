@@ -4,6 +4,7 @@ import { assertSameOrigin, body, errorResponse, json, HttpError } from "@/lib/ap
 import { hashPassword, setSessionCookie } from "@/lib/auth";
 import { seedOrganization } from "@/lib/seed";
 import { strongPassword } from "@/lib/validators";
+import { recordLogin } from "@/lib/login-alerts";
 import { clientIp, rateLimit } from "@/lib/ratelimit";
 
 const schema = z.object({
@@ -52,6 +53,7 @@ export async function POST(req: Request) {
     });
     await seedOrganization(org.id, user.id, { demo: input.demoData });
     await setSessionCookie(user);
+    await recordLogin(user, req, "password");
     return json({ ok: true, slug });
   } catch (e) {
     return errorResponse(e);

@@ -1,4 +1,19 @@
-# Self-host the whole CRM: docker compose up -d   (then open http://localhost:3000/signup)
+# Production-style self-hosting with zero-downtime deploys.
+#   First start:   cp .env.example .env  (fill secrets)  &&  docker compose up -d --build
+#   Updates:       ./scripts/deploy.sh        (rolling restart, no dropped requests)
+#
+# Layout: Caddy (HTTPS + load balancer) → web_a + web_b (two identical app copies) → Postgres
+#         worker (background jobs, AI calls, nightly model training)  ·  backup (daily pg_dump)
+x-app: &app
+  build: .
+  image: proppulse:latest
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://proppulse:${POSTGRES_PASSWORD:-proppulse}@db:5432/proppulse?connection_limit=10
+  depends_on:
+    db: { condition: service_healthy }
+
 services:
   db:
     image: postgres:16
@@ -7,31 +22,66 @@ services:
       POSTGRES_USER: proppulse
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-proppulse}
       POSTGRES_DB: proppulse
+    command: ["postgres", "-c", "max_connections=100", "-c", "shared_buffers=256MB"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U proppulse"]
       interval: 5s
       retries: 10
 
-  web:
-    build: .
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["npx", "prisma", "migrate", "deploy"]
+
+  web_a:
+    <<: *app
+    command: ["npm", "start"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck: &health
+      test: ["CMD-SHELL", "node -e \"fetch('http://localhost:3000/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  web_b:
+    <<: *app
+    command: ["npm", "start"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck: *health
+
+  worker:
+    <<: *app
+    command: ["npm", "run", "worker"]
+    stop_grace_period: 60s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  caddy:
+    image: caddy:2
     restart: unless-stopped
-    env_file: .env
+    ports: ["80:80", "443:443"]
     environment:
-      DATABASE_URL: postgresql://proppulse:${POSTGRES_PASSWORD:-proppulse}@db:5432/proppulse
-    ports: ["3000:3000"]
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on: [web_a, web_b]
+
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-proppulse}
+    volumes: [./backups:/backups]
+    # daily compressed dump, keep 14 days
+    entrypoint: ["sh", "-c", "while true; do pg_dump -h db -U proppulse proppulse | gzip > /backups/proppulse-$$(date +%F).sql.gz; find /backups -name '*.sql.gz' -mtime +14 -delete; sleep 86400; done"]
     depends_on:
       db: { condition: service_healthy }
 
-  worker:
-    build: .
-    restart: unless-stopped
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://proppulse:${POSTGRES_PASSWORD:-proppulse}@db:5432/proppulse
-    command: ["npm", "run", "worker"]
-    depends_on:
-      web: { condition: service_started }
-
 volumes:
   pgdata:
+  caddy_data:
