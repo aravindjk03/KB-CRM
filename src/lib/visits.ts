@@ -38,7 +38,7 @@ export async function scheduleVisit(
     title: `Site visit booked for ${when}${opts.source === "ai_call" ? " (by AI agent)" : ""}`,
     body: property ? property.title : undefined,
   });
-  await notifyLeadOwner(lead, `📅 Visit booked: ${lead.name}`, `${when}${property ? ` · ${property.title}` : ""}`);
+  await notifyLeadOwner(lead, `Visit booked: ${lead.name}`, `${when}${property ? ` · ${property.title}` : ""}`);
   await sendToLead(
     org,
     lead,

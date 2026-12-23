@@ -5,7 +5,7 @@ import type { Key } from "@/i18n";
 
 const TONE: Record<string, string> = {
   NEW: "bg-brand-soft text-brand-strong ring-brand-tint dark:text-brand",
-  CONTACTED: "bg-stone-100 text-stone-700 ring-stone-200 dark:bg-stone-800 dark:text-stone-300 dark:ring-stone-700",
+  CONTACTED: "bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700",
   QUALIFIED: "bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-950 dark:text-violet-300 dark:ring-violet-900",
   VISIT_SCHEDULED: "bg-sky-50 text-sky-800 ring-sky-200 dark:bg-sky-950 dark:text-sky-300 dark:ring-sky-900",
   VISITED: "bg-sky-50 text-sky-800 ring-sky-200 dark:bg-sky-950 dark:text-sky-300 dark:ring-sky-900",

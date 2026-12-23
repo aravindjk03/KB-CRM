@@ -133,5 +133,5 @@ export async function giveUpMessage(organizationId: string, messageId: string, e
   const msg = await db.message.findFirst({ where: { id: messageId, organizationId }, include: { lead: true } });
   if (!msg || msg.status !== "retrying") return;
   await db.message.update({ where: { id: msg.id }, data: { status: "failed", error: error.slice(0, 500) } });
-  if (msg.lead) await notifyLeadOwner(msg.lead, `⚠️ ${msg.channel === "EMAIL" ? "Email" : msg.channel === "SMS" ? "SMS" : "WhatsApp"} to ${msg.lead.name} could not be delivered`, `We retried ${RESEND_ATTEMPTS} times. Last error: ${error.slice(0, 200)}`);
+  if (msg.lead) await notifyLeadOwner(msg.lead, `${msg.channel === "EMAIL" ? "Email" : msg.channel === "SMS" ? "SMS" : "WhatsApp"} to ${msg.lead.name} could not be delivered`, `We retried ${RESEND_ATTEMPTS} times. Last error: ${error.slice(0, 200)}`);
 }

@@ -297,7 +297,7 @@ export async function voiceStep(callId: string, step: string, params: Record<str
     say(decision.action === "transfer" ? decision.reply : `${decision.reply} ${phrase(lead, "transfer", vars)}`);
     if (agent?.phone) {
       await db.call.update({ where: { id: updatedCall.id }, data: { outcome: "transferred" } });
-      await notifyLeadOwner(lead, `🔥 Hot lead on the line: ${lead.name}`, "AI is transferring the call to you now.");
+      await notifyLeadOwner(lead, `Hot lead on the line: ${lead.name}`, "AI is transferring the call to you now.");
       // If the agent doesn't pick up, Twilio calls ?step=dial_result, where we create the callback task we promise.
       const dial = resp.dial({ callerId: getChannels(org).phone, timeout: 20, action: appUrl(`/api/webhooks/twilio/voice/${call.id}?step=dial_result`), method: "POST" });
       dial.number(agent.phone);
@@ -356,7 +356,7 @@ async function createCallbackTask(organizationId: string, lead: Lead, callId: st
   const dup = await db.task.findFirst({ where: { organizationId, leadId: lead.id, done: false, title, createdAt: { gte: new Date(Date.now() - 6 * 3600_000) } } });
   if (dup) return;
   await db.task.create({ data: { organizationId, leadId: lead.id, userId: lead.assignedToId, title, dueAt: new Date(Date.now() + 3600_000) } });
-  await notifyLeadOwner(lead, `📞 Call back ${lead.name}`, `Promised within the hour (${why}).`);
+  await notifyLeadOwner(lead, `Call back ${lead.name}`, `Promised within the hour (${why}).`);
   void callId;
 }
 
@@ -506,7 +506,7 @@ export async function analyzeCall(callId: string) {
   });
   const fresh = await db.lead.findUnique({ where: { id: lead.id } });
   if (fresh && fresh.score >= getSettings(org).automation.hotScoreThreshold) {
-    await notifyLeadOwner(fresh, `🔥 Hot lead: ${fresh.name} (score ${fresh.score})`, a.nextAction);
+    await notifyLeadOwner(fresh, `Hot lead: ${fresh.name} (score ${fresh.score})`, a.nextAction);
   }
   await emitEvent(org.id, "call.completed", { callId: call.id, leadId: lead.id, summary: a.summary, sentiment: a.sentiment, outcome: a.outcome });
 }

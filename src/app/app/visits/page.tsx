@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireUser, isManager } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { PageHeader, Badge, Empty, Card } from "@/components/ui";
+import { PageHeader, Badge, Empty, Card, Rating } from "@/components/ui";
 import { VisitActions } from "./visit-actions";
 import { getT } from "@/i18n/server";
 
@@ -46,7 +46,7 @@ export default async function VisitsPage() {
             {past.map((v) => (
               <li key={v.id} className="py-2">
                 {fmt(v.scheduledAt)} · <Link className="hover:text-brand" href={`/app/leads/${v.leadId}`}>{v.lead.name}</Link> · <Badge tone={v.status === "completed" ? "green" : v.status === "no_show" ? "red" : "gray"}>{v.status}</Badge>
-                {v.rating && <> · {"★".repeat(v.rating)}</>}{v.feedback && <span className="text-muted"> — “{v.feedback}”</span>}
+                {v.rating && <> · <Rating value={v.rating} /></>}{v.feedback && <span className="text-muted"> — “{v.feedback}”</span>}
               </li>
             ))}
           </ul>

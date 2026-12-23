@@ -75,7 +75,7 @@ THEM: ${incoming}`,
   for (const id of valid) {
     const p = ranked.find((q) => q.id === id)!;
     const url = await trackedLink(org, { leadId: lead.id, propertyId: id });
-    text += `\n\n🏠 ${p.title} — ${money(p.price, org.currency)}\n${url}`;
+    text += `\n\n${p.title} — ${money(p.price, org.currency)}\n${url}`;
     await db.leadProperty.upsert({
       where: { leadId_propertyId: { leadId: lead.id, propertyId: id } },
       create: { leadId: lead.id, propertyId: id, matchScore: matchScore(lead, p), status: "sent" },

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { money } from "@/lib/format";
+import { Rating } from "@/components/ui";
 import { brandStyle } from "@/lib/brand";
 
 export const metadata = { title: "Owner dashboard", robots: { index: false, follow: false } };
@@ -35,7 +36,7 @@ export default async function OwnerPortal({ params }: { params: Promise<{ token:
               </div>
               {done.some((v) => v.feedback) && (
                 <div className="mt-4"><div className="mb-1 text-xs font-medium text-muted">What visitors said</div>
-                  <ul className="space-y-1 text-sm">{done.filter((v) => v.feedback).slice(0, 5).map((v) => <li key={v.id}>“{v.feedback}” {v.rating && <span className="text-amber-500">{"★".repeat(v.rating)}</span>}</li>)}</ul>
+                  <ul className="space-y-1 text-sm">{done.filter((v) => v.feedback).slice(0, 5).map((v) => <li key={v.id}>“{v.feedback}” {v.rating && <Rating value={v.rating} />}</li>)}</ul>
                 </div>
               )}
             </section>

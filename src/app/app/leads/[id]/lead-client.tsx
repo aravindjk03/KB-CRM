@@ -349,7 +349,7 @@ export function ShareProperty({ leadId, properties }: { leadId: string; properti
             setErr(null);
             try {
               const r = await api<{ url: string; sent: boolean; detail?: string }>(`/api/properties/${pid}/share`, "POST", { leadId });
-              setResult(r.sent ? `Sent ✔ ${r.url}` : `Link created (not sent: ${r.detail ?? "WhatsApp not configured"}): ${r.url}`);
+              setResult(r.sent ? `Sent ${r.url}` : `Link created (not sent: ${r.detail ?? "WhatsApp not configured"}): ${r.url}`);
               router.refresh();
             } catch (x) {
               setErr(x instanceof Error ? x.message : String(x));

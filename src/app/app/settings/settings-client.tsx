@@ -15,7 +15,7 @@ function useSaver() {
     setErr(null);
     try {
       await fn();
-      setMsg("Saved ✔");
+      setMsg("Saved");
       setTimeout(() => setMsg(null), 2000);
       router.refresh();
     } catch (e) {
@@ -140,7 +140,7 @@ export function Integrations({ status, channels, urls }: { status: Record<string
               <div key={f.key}>
                 <label className="label flex items-center gap-2">
                   {f.label}
-                  {status[f.key] ? <span className="text-emerald-700 dark:text-emerald-300">● your key</span> : status[`${f.key}_platform`] ? <span className="text-sky-700 dark:text-sky-300">● platform default</span> : <span className="text-amber-700 dark:text-amber-300">○ not set</span>}
+                  {status[f.key] ? <span className="text-emerald-700 dark:text-emerald-300">Your key</span> : status[`${f.key}_platform`] ? <span className="text-sky-700 dark:text-sky-300">Platform default</span> : <span className="text-amber-700 dark:text-amber-300">Not set</span>}
                 </label>
                 <input type="password" autoComplete="off" aria-label={f.label} className="input" placeholder={status[f.key] ? "•••••••• (set — type to replace)" : ""} value={vals[f.key] ?? ""} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} />
                 <p className="mt-1 text-[11px] text-muted">{f.help}</p>
@@ -338,7 +338,7 @@ export function Billing({ plans, current, hasCustomer }: { plans: PlanView[]; cu
             <h3 className="font-semibold">{p.name}</h3>
             <p className="mt-1 text-2xl font-bold">{money(p.price, p.currency)}<span className="text-sm font-normal text-muted">/month</span></p>
             <p className="mt-1 text-xs text-muted">{p.users} users · {p.leads.toLocaleString()} leads · {p.aiCalls.toLocaleString()} AI calls / month</p>
-            <ul className="mt-3 space-y-1 text-sm">{p.features.map((f) => <li key={f}>✓ {f}</li>)}</ul>
+            <ul className="mt-3 space-y-1 text-sm">{p.features.map((f) => <li key={f}>{f}</li>)}</ul>
             <button className={`mt-4 w-full ${current === p.id ? "btn-secondary" : "btn-primary"}`} disabled={current === p.id} onClick={() => go("/api/billing/checkout", { plan: p.id })}>{current === p.id ? "Current plan" : "Choose"}</button>
           </div>
         ))}

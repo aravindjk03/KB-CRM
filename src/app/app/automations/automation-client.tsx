@@ -24,7 +24,7 @@ export function AutomationSettings({ settings, canEdit }: { settings: OrgSetting
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <section className="card space-y-3 p-5">
-        <h2 className="text-sm font-semibold">⚡ Speed-to-lead (runs the moment someone registers)</h2>
+        <h2 className="text-sm font-semibold">Speed-to-lead (runs the moment someone registers)</h2>
         {toggle("welcomeWhatsapp", "Instant WhatsApp welcome", "Within seconds, with a personal link to your listings")}
         {toggle("welcomeSms", "Instant SMS welcome")}
         {toggle("welcomeEmail", "Instant email welcome")}
@@ -47,7 +47,7 @@ export function AutomationSettings({ settings, canEdit }: { settings: OrgSetting
         </label>
       </section>
       <section className="card space-y-3 p-5">
-        <h2 className="text-sm font-semibold">🤖 AI agent persona</h2>
+        <h2 className="text-sm font-semibold">AI agent persona</h2>
         <div className="grid grid-cols-2 gap-3">
           <label className="block"><span className="label">Agent name</span><input className="input" disabled={!canEdit} value={ai.agentName} onChange={(e) => setAi({ ...ai, agentName: e.target.value })} /></label>
           <label className="block">
@@ -73,7 +73,7 @@ export function AutomationSettings({ settings, canEdit }: { settings: OrgSetting
               setErr(null);
               try {
                 await api("/api/settings", "PATCH", { settings: { automation: a, ai, templates: t } });
-                setMsg("Saved ✔");
+                setMsg("Saved");
                 setTimeout(() => setMsg(null), 2000);
                 router.refresh();
               } catch (e) {
@@ -136,7 +136,7 @@ export function SequenceEditor({ sequence }: { sequence?: Seq }) {
                 <textarea className="input mt-2" rows={2} value={st.template} onChange={(e) => setStep(i, { template: e.target.value })} />
               ) : <p className="mt-2 text-xs text-muted">Places an AI qualification call.</p>}
               <div className="mt-2 flex items-center justify-between text-xs">
-                <label className="flex items-center gap-2"><input type="checkbox" checked={st.aiPersonalize} onChange={(e) => setStep(i, { aiPersonalize: e.target.checked })} /> ✨ AI-personalise per lead</label>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={st.aiPersonalize} onChange={(e) => setStep(i, { aiPersonalize: e.target.checked })} /> AI-personalise per lead</label>
                 <button className="text-red-700 dark:text-red-300" onClick={() => setS({ ...s, steps: s.steps.filter((_, j) => j !== i) })}>Remove step</button>
               </div>
             </div>

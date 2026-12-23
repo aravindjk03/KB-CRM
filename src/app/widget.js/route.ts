@@ -39,11 +39,11 @@ export function GET() {
       locations:f.get('location')?[String(f.get('location'))]:[],budgetMax:f.get('budget')?Number(f.get('budget')):null,propertyId:prop||null,ref:qs.get('ref')||null};
     fetch('${api}'+encodeURIComponent(slug),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
     .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Error');})})
-    .then(function(){box.innerHTML='<h3>Thank you! 🎉</h3><p>We\\'ll reach out on WhatsApp and call you within minutes.</p>';})
+    .then(function(){box.innerHTML='<h3>Thank you!</h3><p>We\\'ll reach out on WhatsApp and call you within minutes.</p>';})
     .catch(function(err){b.disabled=false;b.textContent='Get a call back';alert(err.message);});});
   if(inline){var c=document.querySelector(inline);if(c)c.appendChild(box);return;}
   document.body.appendChild(box);
-  var btn=document.createElement('button');btn.className='ppw-btn';btn.textContent='🏠 Enquire now';
+  var btn=document.createElement('button');btn.className='ppw-btn';btn.textContent='Enquire now';
   btn.onclick=function(){box.style.display=box.style.display==='block'?'none':'block';};
   document.body.appendChild(btn);
 })();`;

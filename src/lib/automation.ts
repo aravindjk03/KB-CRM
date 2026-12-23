@@ -183,7 +183,7 @@ const dailyBriefings: Handler = async (_p, orgId) => {
     await notify({
       organizationId: orgId,
       userId: a.id,
-      title: `☀️ Today's plan: ${b.headline}`,
+      title: `Today's plan: ${b.headline}`,
       body: b.priorities.map((x, i) => `${i + 1}. ${x.name}: ${x.action}`).join("\n"),
       link: "/app",
     });
@@ -204,7 +204,7 @@ const lifecycleTriggers: Handler = async (_p, orgId) => {
         org,
         l,
         "WHATSAPP",
-        `Hi ${l.name.split(" ")[0]}, happy ${years}-year home anniversary from ${org.name}! 🎉 Thinking of upgrading, renting out, or know someone looking? Share your personal link and earn a reward: ${link}`,
+        `Hi ${l.name.split(" ")[0]}, happy ${years}-year home anniversary from ${org.name}! Thinking of upgrading, renting out, or know someone looking? Share your personal link and earn a reward: ${link}`,
       );
     }
   }
@@ -212,7 +212,7 @@ const lifecycleTriggers: Handler = async (_p, orgId) => {
     where: { organizationId: orgId, nextFollowUpAt: { lt: today }, stage: { notIn: ["CLOSED_WON", "CLOSED_LOST"] } },
     take: 200,
   });
-  for (const l of overdue) await notifyLeadOwner(l, `⏰ Follow-up overdue: ${l.name}`);
+  for (const l of overdue) await notifyLeadOwner(l, `Follow-up overdue: ${l.name}`);
 };
 
 const referralAsk: Handler = async (p, orgId) => {
@@ -222,7 +222,7 @@ const referralAsk: Handler = async (p, orgId) => {
     org,
     lead,
     "WHATSAPP",
-    `Hi ${lead.name.split(" ")[0]}, congratulations again on your new property! 🏡 If a friend or family member is looking, share your personal link — you'll get a thank-you reward when they book: ${appUrl(`/r/${lead.referralCode}`)}`,
+    `Hi ${lead.name.split(" ")[0]}, congratulations again on your new property! If a friend or family member is looking, share your personal link — you'll get a thank-you reward when they book: ${appUrl(`/r/${lead.referralCode}`)}`,
   );
 };
 
@@ -337,7 +337,7 @@ const assistant: Handler = async (p, orgId) => {
   const r = await assistantReply(org, lead, String(p.text));
   await sendToLead(org, lead, p.channel === "SMS" ? "SMS" : "WHATSAPP", r.text, { aiGenerated: true });
   if (r.handoff || r.wantsVisit) {
-    await notifyLeadOwner(lead, `💬 ${lead.name} needs you on WhatsApp`, r.wantsVisit ? "They want to book a site visit." : "They asked for a human / are ready to talk.");
+    await notifyLeadOwner(lead, `${lead.name} needs you on WhatsApp`, r.wantsVisit ? "They want to book a site visit." : "They asked for a human / are ready to talk.");
   }
 };
 
@@ -420,10 +420,10 @@ for (const [type, label] of Object.entries(CUSTOMER_FACING)) {
     if (p.leadId) {
       const lead = await db.lead.findFirst({ where: { id: String(p.leadId), organizationId: orgId }, select: { id: true, organizationId: true, assignedToId: true, name: true } });
       if (lead) {
-        await notifyLeadOwner(lead, `⚠️ ${label} for ${lead.name} failed`, `It was retried and gave up. ${short}`);
+        await notifyLeadOwner(lead, `${label} for ${lead.name} failed`, `It was retried and gave up. ${short}`);
         return;
       }
     }
-    await notifyAdmins(orgId, `⚠️ ${label} failed`, `It was retried and gave up. ${short}`);
+    await notifyAdmins(orgId, `${label} failed`, `It was retried and gave up. ${short}`);
   };
 }

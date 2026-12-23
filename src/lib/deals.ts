@@ -164,7 +164,7 @@ export async function paymentReminders(orgId: string) {
     await notify({
       organizationId: orgId,
       userId: p.deal.ownerId,
-      title: `${overdue ? "⚠️ Overdue" : "💰 Due soon"}: ${p.label} for ${p.deal.lead.name}`,
+      title: `${overdue ? "Overdue" : "Due soon"}: ${p.label} for ${p.deal.lead.name}`,
       body: `${p.deal.title} · ${p.amount} due ${p.dueDate!.toISOString().slice(0, 10)}`,
       link: `/app/leads/${p.deal.leadId}`,
     });

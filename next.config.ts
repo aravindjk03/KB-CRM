@@ -10,6 +10,7 @@ const common = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  devIndicators: false,
   serverExternalPackages: ["@prisma/client", "twilio"],
   async headers() {
     return [

@@ -70,23 +70,23 @@ export async function onInboundMessage(org: Organization, lead: Lead, message: M
     const soon = (h: number) => new Date(Date.now() + h * 3600_000);
     switch (intent) {
       case "wants_visit":
-        await notifyLeadOwner(lead, `📅 ${lead.name} wants a site visit`, `“${message.body.slice(0, 120)}”`);
+        await notifyLeadOwner(lead, `${lead.name} wants a site visit`, `“${message.body.slice(0, 120)}”`);
         await db.task.create({ data: { organizationId: org.id, leadId: lead.id, userId: lead.assignedToId, title: `Book a site visit for ${first}`, dueAt: soon(2) } });
         break;
       case "reschedule": {
         const visit = await db.siteVisit.findFirst({ where: { leadId: lead.id, status: "scheduled", scheduledAt: { gte: new Date() } }, orderBy: { scheduledAt: "asc" } });
-        await notifyLeadOwner(lead, `🔁 ${lead.name} wants to reschedule`, visit ? `Visit on ${visit.scheduledAt.toISOString().slice(0, 10)}` : message.body.slice(0, 120));
+        await notifyLeadOwner(lead, `${lead.name} wants to reschedule`, visit ? `Visit on ${visit.scheduledAt.toISOString().slice(0, 10)}` : message.body.slice(0, 120));
         await db.task.create({ data: { organizationId: org.id, leadId: lead.id, userId: lead.assignedToId, title: `Reschedule ${first}'s visit`, dueAt: soon(2) } });
         break;
       }
       case "callback_request":
         await db.task.create({ data: { organizationId: org.id, leadId: lead.id, userId: lead.assignedToId, title: `Call back ${first} (asked on WhatsApp)`, dueAt: soon(1) } });
-        await notifyLeadOwner(lead, `📞 ${lead.name} asked for a call back`, message.body.slice(0, 120));
+        await notifyLeadOwner(lead, `${lead.name} asked for a call back`, message.body.slice(0, 120));
         break;
       case "not_interested":
         await db.sequenceEnrollment.updateMany({ where: { leadId: lead.id, status: "active" }, data: { status: "stopped" } });
         await db.job.updateMany({ where: { organizationId: org.id, status: "PENDING", type: { in: ["ai_call", "sequence_step"] }, payload: { path: ["leadId"], equals: lead.id } }, data: { status: "CANCELLED" } });
-        await notifyLeadOwner(lead, `🙅 ${lead.name} said they're not interested`, `Follow-ups paused. “${message.body.slice(0, 100)}”`);
+        await notifyLeadOwner(lead, `${lead.name} said they're not interested`, `Follow-ups paused. “${message.body.slice(0, 100)}”`);
         break;
       case "confirm": {
         const visit = await db.siteVisit.findFirst({ where: { leadId: lead.id, status: "scheduled", scheduledAt: { gte: new Date(), lte: soon(72) } }, orderBy: { scheduledAt: "asc" } });
@@ -122,7 +122,7 @@ export async function onNewLead(org: Organization, leadId: string) {
   if (!lead || lead.isSpam) return;
   if (s.duplicateFinder) {
     const n = await findDuplicatesFor(lead);
-    if (n) await notifyLeadOwner(lead, `👥 Possible duplicate: ${lead.name}`, "Looks like someone already in your CRM. Review on the lead page.");
+    if (n) await notifyLeadOwner(lead, `Possible duplicate: ${lead.name}`, "Looks like someone already in your CRM. Review on the lead page.");
   }
   if (s.autoExtract && lead.notes) await applyExtraction(org, lead, lead.notes, "enquiry form");
   if (s.winPredictor) await scoreWin(org.id, [lead.id]);

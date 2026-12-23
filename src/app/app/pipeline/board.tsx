@@ -49,7 +49,7 @@ export function Board({ initial, currency }: { initial: L[]; currency: string })
           return (
             <div
               key={s}
-              className="w-[82vw] max-w-72 shrink-0 snap-start rounded-xl bg-stone-100/70 p-2 ring-1 ring-border sm:w-64 dark:bg-white/5"
+              className="w-[82vw] max-w-72 shrink-0 snap-start rounded-xl bg-slate-100/70 p-2 ring-1 ring-border sm:w-64 dark:bg-white/5"
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => dragging && move(dragging, s)}
             >

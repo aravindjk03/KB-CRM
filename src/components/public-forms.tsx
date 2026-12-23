@@ -106,7 +106,7 @@ export function EmiCalculator({ price, currency }: { price: number; currency: st
       <label className="block">{t("pub.income")}<input className="input mt-1" type="number" value={income} onChange={(e) => setIncome(e.target.value)} /></label>
       {affordable !== null && (
         <p className={affordable ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}>
-          {affordable ? `✓ ${t("pub.affordable")}` : t("pub.notAffordable", { a: fmt((Number(income) * 0.5 * (Math.pow(1 + r, n) - 1)) / (r * Math.pow(1 + r, n))) })}
+          {affordable ? t("pub.affordable") : t("pub.notAffordable", { a: fmt((Number(income) * 0.5 * (Math.pow(1 + r, n) - 1)) / (r * Math.pow(1 + r, n))) })}
         </p>
       )}
     </div>

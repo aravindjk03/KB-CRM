@@ -155,7 +155,7 @@ export async function createLead(
       meta: { partnerId: ctx.partnerId ?? null },
     });
     await rescore(created.id);
-    await notifyLeadOwner(created, `🔁 ${created.name} enquired again`, `New enquiry via ${source}. Strike while they're warm.`);
+    await notifyLeadOwner(created, `${created.name} enquired again`, `New enquiry via ${source}. Strike while they're warm.`);
     return { lead: created, duplicate: true, spam: null };
   }
 
@@ -178,7 +178,7 @@ export async function createLead(
 
   // 4. Speed-to-lead automation
   if (overQuota) {
-    await notifyLeadOwner(lead, `⚠️ ${lead.name} arrived over your plan's lead limit`, "The enquiry is saved but automations were not started. Upgrade in Settings → Billing.");
+    await notifyLeadOwner(lead, `${lead.name} arrived over your plan's lead limit`, "The enquiry is saved but automations were not started. Upgrade in Settings → Billing.");
   } else if (!spam && !ctx.skipAutomation) await startSpeedToLead(org, lead);
 
   return { lead, duplicate: false, spam };
@@ -228,7 +228,7 @@ export async function autoAssign(org: Organization, lead: Lead, strategy: "round
   await db.user.update({ where: { id: agent.id }, data: { lastAssignedAt: new Date() } });
   const updated = await db.lead.update({ where: { id: lead.id }, data: { assignedToId: agent.id } });
   await logActivity({ organizationId: org.id, leadId: lead.id, type: "assignment", title: `Assigned to ${agent.name}` });
-  await notifyLeadOwner(updated, `🆕 New lead: ${lead.name}`, `Source: ${lead.source}. Score ${lead.score}.`);
+  await notifyLeadOwner(updated, `New lead: ${lead.name}`, `Source: ${lead.source}. Score ${lead.score}.`);
   return updated;
 }
 

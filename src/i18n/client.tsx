@@ -33,7 +33,7 @@ export function LanguageSwitcher({ variant = "light" }: { variant?: "light" | "d
     <div
       role="group"
       aria-label={t("lang.label")}
-      className={`inline-flex items-center gap-0.5 rounded-lg p-0.5 text-xs ${variant === "dark" ? "bg-white/10" : "border border-border bg-card"}`}
+      className={`inline-flex items-center gap-0.5 rounded-md p-0.5 text-xs ${variant === "dark" ? "bg-white/10" : "border border-border bg-card"}`}
     >
       <Languages className={`mx-1 h-3.5 w-3.5 ${variant === "dark" ? "text-white/60" : "text-muted"}`} aria-hidden />
       {LANGS.map((l) => (
@@ -42,9 +42,9 @@ export function LanguageSwitcher({ variant = "light" }: { variant?: "light" | "d
           onClick={() => set(l)}
           title={t(`lang.${l}`)}
           aria-pressed={lang === l}
-          className={`rounded-md px-2 py-1 font-medium transition ${
+          className={`rounded-sm px-2 py-1 font-medium transition ${
             lang === l
-              ? variant === "dark" ? "bg-white text-stone-900" : "bg-brand text-white shadow-sm dark:text-[#1c1917]"
+              ? variant === "dark" ? "bg-white text-navy" : "bg-brand text-white dark:text-[#0f1216]"
               : variant === "dark" ? "text-white/70 hover:text-white" : "text-muted hover:text-foreground"
           }`}
         >

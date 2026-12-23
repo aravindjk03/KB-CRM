@@ -6,7 +6,7 @@ export const en = {
   "lang.label": "Language",
 
   "common.save": "Save",
-  "common.saved": "Saved ✔",
+  "common.saved": "Saved",
   "common.cancel": "Cancel",
   "common.create": "Create",
   "common.edit": "Edit",
@@ -557,6 +557,23 @@ export const en = {
   "nav.more": "More",
   "lead.scoreWhyShort": "Why this score?",
   "leads.sortBy": "Sort by",
+  "brand.productOf": "A product of Kinetic Bay",
+  "brand.lockup": "PropPulse by Kinetic Bay",
+  "nav.skip": "Skip to content",
+  "nav.main": "Main menu",
+  "nav.menu": "Menu",
+  "nav.quick": "Shortcuts",
+  "nav.engage": "Engagement",
+  "nav.search": "Search leads",
+  "nav.account": "Account",
+  "legal.title": "Legal",
+  "legal.terms": "Terms of Service",
+  "legal.privacy": "Privacy Policy",
+  "legal.dpa": "Data Processing",
+  "legal.aup": "Acceptable Use",
+  "legal.subprocessors": "Sub-processors",
+  "legal.licences": "Licences",
+  "legal.grievance": "Grievances",
 } as const;
 
 export type Key = keyof typeof en;

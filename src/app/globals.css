@@ -1,3 +1,15 @@
+/* Self-hosted fonts: no visitor data goes to a third-party font service, and no render-blocking request.
+   Each file is split by unicode-range, so Hindi and Tamil glyphs load only when they are on the page. */
+@import "@fontsource-variable/inter/wght.css";
+@import "@fontsource-variable/space-grotesk/wght.css";
+@import "@fontsource/noto-sans-devanagari/400.css";
+@import "@fontsource/noto-sans-devanagari/500.css";
+@import "@fontsource/noto-sans-devanagari/600.css";
+@import "@fontsource/noto-sans-devanagari/700.css";
+@import "@fontsource/noto-sans-tamil/400.css";
+@import "@fontsource/noto-sans-tamil/500.css";
+@import "@fontsource/noto-sans-tamil/600.css";
+@import "@fontsource/noto-sans-tamil/700.css";
 @import "tailwindcss";
 
 /* dark: follows the system, except inside .light-only (the marketing page is always orange-on-white) */
@@ -8,61 +20,57 @@
 }
 
 /*
- * PropPulse design tokens — "Ember" theme (orange on warm white).
+ * PropPulse design tokens, aligned with the Kinetic Bay brand (near-black, copper, Space Grotesk).
  *
- * Colour psychology, applied with the 60-30-10 rule:
- *  - 60%  warm white / paper surfaces: calm, spacious, trustworthy — lets data breathe.
- *  - 30%  warm charcoal ink for text and structure: authority, seriousness, legibility.
- *  - 10%  orange for action: energy, enthusiasm, urgency — reserved for primary buttons,
- *         the active place in navigation, focus, and the numbers that need attention.
- *  Green is kept strictly for money received / success, red only for risk and overdue,
- *  so orange never has to compete with an alarm colour.
+ *  - Structure is graphite and cool neutral grey; the application bar is near-black (--navy).
+ *  - Copper is for action only: primary buttons, the current place in navigation, focus.
+ *  - Green means money received or success, red means risk or overdue. Nothing is coloured for decoration.
+ *  - Flat surfaces, 1px borders, 6px corners. Shadows only on things that float (menus, dialogs).
  *
- * Contrast (WCAG 2.2): --brand #C2410C on white 5.18:1 (AA for text and buttons);
- * --foreground 17.5:1; --muted 6.0:1. The vivid #F97316 is decoration only (bars, rings, glows).
+ * Contrast (WCAG 2.2): --brand on white 5.18:1; --muted on --background 5.6:1; --gold on --navy 7.9:1.
+ * Kinetic Bay's own #F08A4B is too light for text on white, so on light surfaces it is decoration only.
  */
 :root, .light-only {
-  --background: #faf8f6;
-  --foreground: #1c1917;
+  --background: #f5f6f7;
+  --foreground: #0f1216;
   --card: #ffffff;
-  --muted: #6b6158;
-  --border: #ece6e0;
-  --border-strong: #ddd3ca;
+  --muted: #59616b;
+  --border: #e2e5e9;
+  --border-strong: #c9ced5;
   --brand: #c2410c;
   --brand-strong: #9a3412;
-  --accent: #f97316;
-  --brand-soft: #fff4ec;
-  --brand-tint: #ffe8d6;
-  --navy: #1f1611;   /* "ink": warm near-black for contrast bands (kept name for compatibility) */
-  --navy-2: #2d2019;
-  --gold: #fb923c;   /* accent on dark surfaces */
-  --ring: rgb(249 115 22 / 0.28);
-  --shadow-sm: 0 1px 2px rgb(28 25 23 / 0.04), 0 1px 1px rgb(28 25 23 / 0.03);
-  --shadow-md: 0 4px 16px -4px rgb(28 25 23 / 0.08), 0 2px 4px -2px rgb(28 25 23 / 0.05);
-  --shadow-lg: 0 24px 48px -12px rgb(28 25 23 / 0.18);
-  --radius: 0.625rem;
+  --accent: #f08a4b;
+  --brand-soft: #fdf4ee;
+  --brand-tint: #f7dfd0;
+  --navy: #0b0d10;   /* the application bar and dark bands */
+  --navy-2: #1a1e24;
+  --gold: #f08a4b;   /* copper, for use on --navy */
+  --ring: rgb(194 65 12 / 0.22);
+  --shadow-sm: none;
+  --shadow-md: 0 4px 12px -2px rgb(15 18 22 / 0.08);
+  --shadow-lg: 0 16px 40px -8px rgb(15 18 22 / 0.22), 0 0 0 1px rgb(15 18 22 / 0.04);
+  --radius: 0.375rem;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #120e0b;
-    --foreground: #f5efe9;
-    --card: #1b1512;
-    --muted: #b3a69a;
-    --border: #2e241e;
-    --border-strong: #3d3028;
-    --brand: #fb923c;      /* 7.7:1 on ink */
-    --brand-strong: #fdba74;
-    --accent: #fb923c;
-    --brand-soft: #2a1a10;
-    --brand-tint: #3a2214;
-    --navy: #0c0907;
-    --navy-2: #17110d;
-    --ring: rgb(251 146 60 / 0.32);
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
-    --shadow-md: 0 4px 16px -4px rgb(0 0 0 / 0.5);
-    --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6);
+    --background: #0c0e11;
+    --foreground: #eceff3;
+    --card: #14171b;
+    --muted: #a0a8b3;
+    --border: #262b32;
+    --border-strong: #3a414b;
+    --brand: #f08a4b;
+    --brand-strong: #f6ab7c;
+    --accent: #f08a4b;
+    --brand-soft: #241a14;
+    --brand-tint: #3b2619;
+    --navy: #08090a;
+    --navy-2: #181b20;
+    --ring: rgb(240 138 75 / 0.32);
+    --shadow-md: 0 4px 12px -2px rgb(0 0 0 / 0.5);
+    --shadow-lg: 0 16px 40px -8px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.06);
     color-scheme: dark;
   }
 }
@@ -82,11 +90,13 @@
   --color-brand-soft: var(--brand-soft);
   --color-brand-tint: var(--brand-tint);
   --color-border-strong: var(--border-strong);
-  --font-sans: "Inter", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, -apple-system, "Segoe UI", "Nirmala UI", Roboto, sans-serif;
+  --font-display: "Space Grotesk Variable", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, -apple-system, "Segoe UI", "Nirmala UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
+  h1, h2 { font-family: var(--font-display); }
   /* let grid/flex cards shrink below their longest word: Tamil and Hindi words are long */
   .grid > * { min-width: 0; }
 }
@@ -102,15 +112,18 @@ body {
 ::selection { background: var(--brand-tint); color: var(--foreground); }
 /* Indic scripts need a little more line height */
 :lang(hi), :lang(ta) { line-height: 1.6; }
+/* and their long words must be able to wrap inside buttons */
+:lang(hi) [class*="btn-"], :lang(ta) [class*="btn-"] { white-space: normal; }
+:lang(hi) :is(h1, h2, h3), :lang(ta) :is(h1, h2, h3) { overflow-wrap: anywhere; }
 
 /* Calm, consistent motion; switched off for people who ask for less motion */
 :where(a, button, input, select, textarea, [role="button"]) { transition-timing-function: cubic-bezier(0.2, 0, 0, 1); transition-duration: 160ms; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
-/* Slim warm scrollbars (desktop) */
+/* Slim scrollbars (desktop) */
 * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
 
 @keyframes pp-fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -118,28 +131,28 @@ body {
 @keyframes pp-fade { from { opacity: 0; } to { opacity: 1; } }
 
 @utility input {
-  @apply w-full rounded-[var(--radius)] border border-border-strong/80 bg-card px-3 py-2.5 text-base text-foreground shadow-[var(--shadow-sm)] outline-none transition placeholder:text-muted/90 hover:border-border-strong focus:border-accent focus:ring-4 focus:ring-[var(--ring)] disabled:opacity-60 sm:py-2 sm:text-sm; /* 16px on phones stops iOS zooming into the field */
+  @apply w-full rounded-[var(--radius)] border border-border-strong/80 bg-card px-3 py-2.5 text-base text-foreground shadow-[var(--shadow-sm)] outline-none transition placeholder:text-muted/90 hover:border-border-strong focus:border-brand focus:ring-3 focus:ring-[var(--ring)] disabled:opacity-60 sm:py-2 sm:text-sm; /* 16px on phones stops iOS zooming into the field */
 }
 @utility label {
   @apply mb-1.5 block text-xs font-medium text-muted;
 }
 @utility btn {
-  @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-[var(--radius)] px-3.5 py-2 text-center text-sm font-medium transition sm:whitespace-nowrap [&>svg]:shrink-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 sm:min-h-9;
+  @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-[var(--radius)] px-3.5 py-2 text-center text-sm font-medium transition sm:whitespace-nowrap [&>svg]:shrink-0 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-9;
 }
 @utility btn-primary {
-  @apply btn bg-brand text-white shadow-[0_1px_2px_rgb(154_52_18/0.25),inset_0_1px_0_rgb(255_255_255/0.12)] hover:bg-brand-strong disabled:border disabled:border-border-strong disabled:bg-background disabled:text-muted disabled:opacity-100 disabled:shadow-none dark:text-[#1c1917] dark:disabled:text-muted;
+  @apply btn bg-brand text-white hover:bg-brand-strong disabled:border disabled:border-border-strong disabled:bg-background disabled:text-muted disabled:opacity-100 dark:text-[#0f1216] dark:disabled:text-muted;
 }
 @utility btn-secondary {
-  @apply btn border border-border-strong/80 bg-card text-foreground shadow-[var(--shadow-sm)] hover:border-border-strong hover:bg-brand-soft;
+  @apply btn border border-border-strong/80 bg-card text-foreground shadow-[var(--shadow-sm)] hover:border-muted/60 hover:bg-background;
 }
 @utility btn-ghost {
-  @apply btn text-muted hover:bg-brand-soft hover:text-foreground;
+  @apply btn text-muted hover:bg-foreground/5 hover:text-foreground;
 }
 @utility btn-danger {
   @apply btn bg-red-600 text-white hover:bg-red-700;
 }
 @utility card {
-  @apply rounded-xl border border-border bg-card shadow-[var(--shadow-sm)];
+  @apply rounded-lg border border-border bg-card shadow-[var(--shadow-sm)];
 }
 @utility eyebrow {
   @apply text-[11px] font-semibold tracking-[0.08em] text-muted uppercase;

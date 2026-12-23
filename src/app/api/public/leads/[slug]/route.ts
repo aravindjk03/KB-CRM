@@ -46,7 +46,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
     if (hold) input.tags = [...(input.tags ?? []), "needs-review"];
     const res = await createLead(org, input, { referredById, skipAutomation: hold });
     if (hold && hourly === limit + 1) {
-      await notifyLeadOwner({ id: res.lead.id, organizationId: org.id, assignedToId: null }, "⚠️ Unusual spike in website enquiries", `More than ${limit} public enquiries in the last hour. Automatic calls/messages are paused for new ones until reviewed (tag: needs-review).`);
+      await notifyLeadOwner({ id: res.lead.id, organizationId: org.id, assignedToId: null }, "Unusual spike in website enquiries", `More than ${limit} public enquiries in the last hour. Automatic calls/messages are paused for new ones until reviewed (tag: needs-review).`);
     }
     if (referredById && !res.duplicate) {
       await db.activity.create({ data: { organizationId: org.id, leadId: referredById, type: "system", title: `Referred a new lead: ${res.lead.name}` } });

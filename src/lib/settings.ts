@@ -96,7 +96,7 @@ export const DEFAULT_SETTINGS: OrgSettings = {
   },
   templates: {
     welcomeWhatsapp:
-      "Hi {{name}} 👋 Thanks for your interest in {{agency}}! I'm {{agentName}}, your property assistant. Our consultant will call you shortly. Meanwhile, browse handpicked homes here: {{link}}",
+      "Hi {{name}}, thanks for your interest in {{agency}}. I'm {{agentName}}, your property assistant. Our consultant will call you shortly. Meanwhile, browse handpicked homes here: {{link}}",
     welcomeSms: "Hi {{name}}, thanks for contacting {{agency}}. We'll call you shortly. {{link}}",
     welcomeEmailSubject: "Welcome to {{agency}} — your property search starts here",
     welcomeEmailBody:

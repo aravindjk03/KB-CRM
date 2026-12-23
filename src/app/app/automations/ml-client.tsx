@@ -33,7 +33,7 @@ export function MlAutomations({ initial, canEdit, models }: { initial: Ml; canEd
             setErr(null);
             try {
               const r = await api<{ ms: number }>("/api/ml/train", "POST");
-              setMsg(`✓ ${r.ms} ms`);
+              setMsg(`Completed in ${r.ms} ms`);
               router.refresh();
             } catch (e) {
               setErr(e instanceof Error ? e.message : String(e));

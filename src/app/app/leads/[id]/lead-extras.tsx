@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Download, FileSpreadsheet, FileText, ShieldCheck, Trash2, Users } from "lucide-react";
+import { Check, Download, FileSpreadsheet, FileText, ShieldCheck, Trash2, Users } from "lucide-react";
 import { api, ErrorText, Modal } from "@/components/client";
 import { useT } from "@/i18n/client";
 import type { Key } from "@/i18n";
@@ -20,7 +20,7 @@ export function WinChance({ prob, factors }: { prob: number | null; factors: { f
       <div className="flex items-baseline justify-between"><span className="text-xs text-muted">{t("ml.win")}</span><span className={`text-xl font-semibold ${tone}`}>{pct}%</span></div>
       {factors?.length ? (
         <div className="mt-1 text-xs text-muted">
-          {t("ml.winWhy")}: {factors.map((f) => `${f.effect > 0 ? "▲" : "▼"} ${f.factor}`).join(" · ")}
+          {t("ml.winWhy")}: {factors.map((f) => `${f.effect > 0 ? "+" : "\u2212"} ${f.factor}`).join(" · ")}
         </div>
       ) : null}
     </div>
@@ -78,7 +78,7 @@ export function Messages({ items }: { items: { id: string; body: string; at: str
               >
                 {INTENTS.map((i) => <option key={i} value={i}>{t(`intentName.${i}` as Key)}</option>)}
               </select>
-              {m.labelled && <span className="text-emerald-700 dark:text-emerald-300">✓</span>}
+              {m.labelled && <span className="text-emerald-700 dark:text-emerald-300"><Check className="h-4 w-4" aria-label="Reviewed" /></span>}
             </div>
           </li>
         ))}

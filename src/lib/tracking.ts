@@ -45,7 +45,7 @@ export async function recordOpen(code: string, opts: { count?: boolean } = {}): 
     if (opens === threshold || (opens > threshold && opens % threshold === 0)) {
       await notifyLeadOwner(
         link.lead,
-        `📈 Buying signal: ${link.lead.name} is actively looking`,
+        `Buying signal: ${link.lead.name} is actively looking`,
         `Opened your links ${opens} times${link.property ? `, latest: ${link.property.title}` : ""}. Call now while they're engaged.`,
       );
     }

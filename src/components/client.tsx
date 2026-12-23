@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { X } from "lucide-react";
 
 export async function api<T = unknown>(url: string, method = "POST", body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -65,7 +66,7 @@ export function Modal({ open, onClose, title, children }: { open: boolean; onClo
       <div className="card w-full max-w-lg p-5" onClick={(e) => e.stopPropagation()}>
         <div className="mb-4 flex items-center justify-between">
           <h2 className="font-semibold">{title}</h2>
-          <button className="btn-ghost px-2 py-1" onClick={onClose} aria-label="Close">✕</button>
+          <button className="btn-ghost px-2 py-1" onClick={onClose} aria-label="Close"><X className="h-4 w-4" aria-hidden /></button>
         </div>
         {children}
       </div>

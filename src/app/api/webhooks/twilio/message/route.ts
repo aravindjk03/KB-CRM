@@ -73,13 +73,13 @@ export async function POST(req: Request) {
     if (visit) {
       await db.siteVisit.update({ where: { id: visit.id }, data: { rating: Number(text), status: visit.status === "scheduled" ? "completed" : visit.status } });
       await logActivity({ organizationId: org.id, leadId: lead.id, type: "visit", title: `Visit rated ${text}/5 by lead` });
-      if (Number(text) >= 4) await notifyLeadOwner(lead, `⭐ ${lead.name} rated the visit ${text}/5`, "Great moment to discuss next steps.");
+      if (Number(text) >= 4) await notifyLeadOwner(lead, `${lead.name} rated the visit ${text}/5`, "Great moment to discuss next steps.");
     }
   }
   if (getSettings(org).automation.whatsappAutoReply && !lead.doNotContact) {
     await enqueue(org.id, "assistant_reply", { leadId: lead.id, text, channel: isWa ? "WHATSAPP" : "SMS" });
   } else {
-    await notifyLeadOwner(lead, `💬 New message from ${lead.name}`, text.slice(0, 140));
+    await notifyLeadOwner(lead, `New message from ${lead.name}`, text.slice(0, 140));
   }
   return reply();
 }

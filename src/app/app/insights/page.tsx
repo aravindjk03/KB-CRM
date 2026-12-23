@@ -42,7 +42,7 @@ export default async function InsightsPage() {
   }
   const lost = new Map<string, number>();
   leads.filter((l) => l.stage === "CLOSED_LOST").forEach((l) => lost.set((l.lostReason || "not specified").toLowerCase(), (lost.get((l.lostReason || "not specified").toLowerCase()) ?? 0) + 1));
-  const medals = ["🥇", "🥈", "🥉"];
+
   return (
     <>
       <PageHeader title={t("insights.title")} subtitle={t("insights.subtitle")} />
@@ -54,7 +54,7 @@ export default async function InsightsPage() {
               <thead className="text-left text-[11px] font-semibold tracking-wide text-muted uppercase"><tr><th className="py-2">{t("insights.colAgent")}</th><th>{t("insights.colLeads")}</th><th>{t("insights.colCalls")}</th><th>{t("insights.colVisits")}</th><th>{t("insights.colWins")}</th><th>{t("insights.colConv")}</th><th className="text-right">{t("insights.colRevenue")}</th></tr></thead>
               <tbody className="divide-y divide-border">
                 {board.map((a, i) => (
-                  <tr key={a.id}><td className="py-2 font-medium">{medals[i] ?? ""} {a.name}</td><td>{a.leads}</td><td>{a.calls}</td><td>{a.visits}</td><td>{a.wins}</td><td>{a.conv}%</td><td className="text-right">{money(a.revenue, org.currency)}</td></tr>
+                  <tr key={a.id}><td className="py-2 font-medium"><span className="mr-2 inline-block w-4 text-right text-xs tabular-nums text-muted">{i + 1}</span>{a.name}</td><td>{a.leads}</td><td>{a.calls}</td><td>{a.visits}</td><td>{a.wins}</td><td>{a.conv}%</td><td className="text-right">{money(a.revenue, org.currency)}</td></tr>
                 ))}
               </tbody>
             </table>

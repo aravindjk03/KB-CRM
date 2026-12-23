@@ -13,7 +13,7 @@ export function AiCopy({ propertyId }: { propertyId: string }) {
   return (
     <section className="card p-5">
       <div className="flex items-center justify-between gap-2">
-        <div><h2 className="text-sm font-semibold">✨ AI listing writer</h2><p className="text-xs text-muted">Portal description, Instagram caption and WhatsApp blurb in one click.</p></div>
+        <div><h2 className="text-sm font-semibold">AI listing writer</h2><p className="text-xs text-muted">Portal description, Instagram caption and WhatsApp blurb in one click.</p></div>
         <button className="btn-primary" disabled={busy} onClick={async () => { setBusy(true); setErr(null); try { setData(await api<Copy>(`/api/properties/${propertyId}/ai-copy`)); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); } }}>
           {busy ? "Writing…" : data ? "Rewrite" : "Generate"}
         </button>
@@ -40,7 +40,7 @@ export function Negotiation({ propertyId, currency }: { propertyId: string; curr
   const [err, setErr] = useState<string | null>(null);
   return (
     <section className="card p-5">
-      <h2 className="text-sm font-semibold">🤝 Negotiation assistant</h2>
+      <h2 className="text-sm font-semibold">Negotiation assistant</h2>
       <p className="text-xs text-muted">Fair price range from your comparable listings, plus talking points.</p>
       <div className="mt-3 flex gap-2">
         <input className="input" type="number" placeholder="Buyer's offer (optional)" value={offer} onChange={(e) => setOffer(e.target.value)} />
