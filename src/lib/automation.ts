@@ -1,8 +1,9 @@
 import type { Channel, Lead, Organization } from "@prisma/client";
+import { paymentReminders } from "./deals";
 import { db } from "./db";
 import { appUrl, getSettings, nextContactWindow } from "./settings";
 import { fill, money } from "./format";
-import { sendToLead } from "./messaging";
+import { giveUpMessage, resendMessage, sendToLead } from "./messaging";
 import { trackedLink } from "./tracking";
 import { analyzeCall, placeAiCall } from "./voice";
 import { enqueue } from "./jobs";
@@ -90,42 +91,52 @@ const matchLead: Handler = async (p, orgId) => {
   }
 };
 
-/** New listing or price drop → notify every matching active lead (and revive cold ones). */
+/**
+ * New listing or price drop → notify every matching active lead (and revive cold ones).
+ * Fans out one small `match_notify` job per lead, deduped per (property, lead, price), so a
+ * re-run never re-messages anyone and a slow provider can't turn one job into a 10-minute blast.
+ */
 const matchProperty: Handler = async (p, orgId) => {
-  const org = await db.organization.findUniqueOrThrow({ where: { id: orgId } });
   const prop = await db.property.findFirst({ where: { id: String(p.propertyId), organizationId: orgId } });
   if (!prop || prop.status !== "AVAILABLE") return;
   const priceDrop = Boolean(p.priceDrop);
   const leads = await db.lead.findMany({
-    where: { organizationId: orgId, isSpam: false, doNotContact: false, stage: { notIn: ["CLOSED_WON", "BOOKED"] } },
+    where: { organizationId: orgId, isSpam: false, doNotContact: false, anonymizedAt: null, stage: { notIn: ["CLOSED_WON", "BOOKED"] } },
     take: 5000,
   });
-  let sent = 0;
   const known = new Map((await db.leadProperty.findMany({ where: { propertyId: prop.id } })).map((lp) => [lp.leadId, lp]));
+  let queued = 0;
   for (const lead of leads) {
     const s = matchScore(lead, prop);
     if (s < 70) continue;
     const existing = known.get(lead.id);
     if (existing?.status === "rejected" || (existing?.status === "sent" && !priceDrop)) continue;
-    await db.leadProperty.upsert({
-      where: { leadId_propertyId: { leadId: lead.id, propertyId: prop.id } },
-      create: { leadId: lead.id, propertyId: prop.id, matchScore: s, status: "sent" },
-      update: { matchScore: s, status: "sent" },
-    });
-    const link = await trackedLink(org, { leadId: lead.id, propertyId: prop.id });
-    const msg = priceDrop
-      ? `Hi ${lead.name.split(" ")[0]}, good news! The price of ${prop.title} in ${prop.locality} just dropped to ${money(prop.price, org.currency)}${prop.previousPrice ? ` (was ${money(prop.previousPrice, org.currency)})` : ""}. Take a look: ${link}`
-      : `Hi ${lead.name.split(" ")[0]}, a new ${prop.bedrooms ? `${prop.bedrooms}BHK ` : ""}${prop.propertyType} in ${prop.locality} just came in that matches what you're looking for — ${money(prop.price, org.currency)}. See it first: ${link}`;
-    const r = await sendToLead(org, lead, "WHATSAPP", msg);
-    if (r.ok) {
-      sent++;
-      if (lead.stage === "CLOSED_LOST") {
-        await db.lead.update({ where: { id: lead.id }, data: { stage: "CONTACTED" } });
-        await logActivity({ organizationId: orgId, leadId: lead.id, type: "ai", title: "Revived: matching property sent to a lost lead" });
-      }
-    }
+    await enqueue(orgId, "match_notify", { leadId: lead.id, propertyId: prop.id, priceDrop, score: s }, { dedupeKey: `match:${prop.id}:${lead.id}:${priceDrop ? prop.price : "new"}` });
+    queued++;
   }
-  if (sent) await logActivity({ organizationId: orgId, type: "system", title: `${prop.title}: sent to ${sent} matching leads${priceDrop ? " (price drop)" : ""}` });
+  if (queued) await logActivity({ organizationId: orgId, type: "system", title: `${prop.title}: sending to ${queued} matching leads${priceDrop ? " (price drop)" : ""}` });
+};
+
+const matchNotify: Handler = async (p, orgId) => {
+  const { org, lead } = await load(orgId, p.leadId);
+  const prop = await db.property.findFirst({ where: { id: String(p.propertyId), organizationId: orgId } });
+  if (!lead || !prop || prop.status !== "AVAILABLE" || lead.doNotContact || lead.isSpam) return;
+  const priceDrop = Boolean(p.priceDrop);
+  const link = await trackedLink(org, { leadId: lead.id, propertyId: prop.id });
+  const msg = priceDrop
+    ? `Hi ${lead.name.split(" ")[0]}, good news! The price of ${prop.title} in ${prop.locality} just dropped to ${money(prop.price, org.currency)}${prop.previousPrice ? ` (was ${money(prop.previousPrice, org.currency)})` : ""}. Take a look: ${link}`
+    : `Hi ${lead.name.split(" ")[0]}, a new ${prop.bedrooms ? `${prop.bedrooms}BHK ` : ""}${prop.propertyType} in ${prop.locality} just came in that matches what you're looking for — ${money(prop.price, org.currency)}. See it first: ${link}`;
+  const r = await sendToLead(org, lead, "WHATSAPP", msg);
+  if (!r.ok && !r.retrying) return; // no consent / no number: leave it unmarked so a later listing can still reach them
+  await db.leadProperty.upsert({
+    where: { leadId_propertyId: { leadId: lead.id, propertyId: prop.id } },
+    create: { leadId: lead.id, propertyId: prop.id, matchScore: Number(p.score ?? 0), status: "sent" },
+    update: { matchScore: Number(p.score ?? 0), status: "sent" },
+  });
+  if (lead.stage === "CLOSED_LOST") {
+    await db.lead.updateMany({ where: { id: lead.id, stage: "CLOSED_LOST" }, data: { stage: "CONTACTED" } });
+    await logActivity({ organizationId: orgId, leadId: lead.id, type: "ai", title: "Revived: matching property sent to a lost lead" });
+  }
 };
 
 /** Daily: re-engage cold/lost leads that have new matching inventory. */
@@ -152,7 +163,9 @@ const reviveLeads: Handler = async (_p, orgId) => {
     if (aiConfigured(org)) {
       try {
         text = await personalize(org, lead, text, "WhatsApp");
-      } catch {}
+      } catch (e) {
+        console.warn(`[ai] personalize failed for org ${orgId}, sending the template instead: ${e instanceof Error ? e.message : e}`);
+      }
     }
     const r = await sendToLead(org, lead, "WHATSAPP", text, { aiGenerated: true });
     if (r.ok) await logActivity({ organizationId: orgId, leadId: lead.id, type: "ai", title: "Old-lead revival message sent" });
@@ -183,7 +196,7 @@ const lifecycleTriggers: Handler = async (_p, orgId) => {
   const today = new Date();
   const won = await db.lead.findMany({ where: { organizationId: orgId, stage: "CLOSED_WON", doNotContact: false } });
   for (const l of won) {
-    const d = l.updatedAt;
+    const d = l.closedAt ?? l.updatedAt;
     const years = today.getFullYear() - d.getFullYear();
     if (years >= 1 && d.getMonth() === today.getMonth() && d.getDate() === today.getDate()) {
       const link = appUrl(`/r/${l.referralCode}`);
@@ -248,6 +261,8 @@ const visitFeedback: Handler = async (p, orgId) => {
 
 /** Enrols a lead into all active sequences for a trigger. */
 const enrollSequences: Handler = async (p, orgId) => {
+  const lead = await db.lead.findFirst({ where: { id: String(p.leadId), organizationId: orgId }, select: { id: true } });
+  if (!lead) return;
   const seqs = await db.sequence.findMany({ where: { organizationId: orgId, active: true, trigger: String(p.trigger) } });
   for (const seq of seqs) {
     const enr = await db.sequenceEnrollment.upsert({
@@ -257,7 +272,7 @@ const enrollSequences: Handler = async (p, orgId) => {
     });
     if (enr.stepIndex === 0 && enr.status === "active") {
       const steps = seq.steps as { delayMinutes: number }[];
-      if (steps[0]) await enqueue(orgId, "sequence_step", { enrollmentId: enr.id, leadId: enr.leadId }, { delaySeconds: steps[0].delayMinutes * 60, dedupeKey: `seq:${enr.id}:0` });
+      if (steps[0]) await enqueue(orgId, "sequence_step", { enrollmentId: enr.id, leadId: enr.leadId, stepIndex: 0 }, { delaySeconds: steps[0].delayMinutes * 60, dedupeKey: `seq:${enr.id}:0` });
     }
   }
 };
@@ -265,8 +280,9 @@ const enrollSequences: Handler = async (p, orgId) => {
 type Step = { delayMinutes: number; channel: Channel; subject?: string; template: string; aiPersonalize?: boolean };
 
 const sequenceStep: Handler = async (p, orgId) => {
-  const enr = await db.sequenceEnrollment.findUnique({ where: { id: String(p.enrollmentId) }, include: { sequence: true, lead: true } });
+  const enr = await db.sequenceEnrollment.findFirst({ where: { id: String(p.enrollmentId), sequence: { organizationId: orgId } }, include: { sequence: true, lead: true } });
   if (!enr || enr.status !== "active" || !enr.sequence.active) return;
+  if (p.stepIndex !== undefined && Number(p.stepIndex) !== enr.stepIndex) return; // stale duplicate of an earlier step
   const org = await db.organization.findUniqueOrThrow({ where: { id: orgId } });
   const lead = enr.lead;
   // Stop nurturing once the lead progresses (except for "lost" win-back sequences)
@@ -290,13 +306,23 @@ const sequenceStep: Handler = async (p, orgId) => {
   if (step.aiPersonalize && aiConfigured(org)) {
     try {
       text = await personalize(org, lead, text, step.channel);
-    } catch {}
+    } catch (e) {
+      console.warn(`[ai] personalize failed for org ${orgId}, sending the template instead: ${e instanceof Error ? e.message : e}`);
+    }
   }
-  if (step.channel === "VOICE") await placeAiCall(org, lead);
-  else await sendToLead(org, lead, step.channel, text, { subject: step.subject ? fill(step.subject, vars(org, lead)) : undefined, aiGenerated: step.aiPersonalize });
+  // Advance first (at-most-once per step): a crash after sending must never re-send the same step.
   const next = enr.stepIndex + 1;
-  await db.sequenceEnrollment.update({ where: { id: enr.id }, data: { stepIndex: next, status: steps[next] ? "active" : "completed" } });
-  if (steps[next]) await enqueue(orgId, "sequence_step", { enrollmentId: enr.id, leadId: lead.id }, { delaySeconds: steps[next].delayMinutes * 60, dedupeKey: `seq:${enr.id}:${next}` });
+  const adv = await db.sequenceEnrollment.updateMany({ where: { id: enr.id, stepIndex: enr.stepIndex }, data: { stepIndex: next, status: steps[next] ? "active" : "completed" } });
+  if (!adv.count) return; // another worker already ran this step
+  if (steps[next]) await enqueue(orgId, "sequence_step", { enrollmentId: enr.id, leadId: lead.id, stepIndex: next }, { delaySeconds: steps[next].delayMinutes * 60, dedupeKey: `seq:${enr.id}:${next}` });
+  if (step.channel === "VOICE") {
+    try {
+      await placeAiCall(org, lead);
+    } catch (e) {
+      // A failed call (plan limit, Twilio down) skips this step instead of stranding the whole sequence.
+      await logActivity({ organizationId: orgId, leadId: lead.id, type: "system", title: "Sequence call step skipped", body: e instanceof Error ? e.message : String(e) });
+    }
+  } else await sendToLead(org, lead, step.channel, text, { subject: step.subject ? fill(step.subject, vars(org, lead)) : undefined, aiGenerated: step.aiPersonalize });
 };
 
 /** AI WhatsApp/SMS auto-reply (runs async so the Twilio webhook returns instantly). */
@@ -319,9 +345,14 @@ export const JOB_HANDLERS: Record<string, Handler> = {
   welcome,
   ai_call: aiCall,
   missed_call_message: missedCallMessage,
-  post_call_analysis: async (p) => {
-    await analyzeCall(String(p.callId));
+  post_call_analysis: async (p, orgId) => {
+    const call = await db.call.findFirst({ where: { id: String(p.callId), organizationId: orgId }, select: { id: true } });
+    if (call) await analyzeCall(call.id);
   },
+  resend_message: async (p, orgId) => {
+    await resendMessage(orgId, String(p.messageId));
+  },
+  match_notify: matchNotify,
   match_lead: matchLead,
   match_property: matchProperty,
   revive_leads: reviveLeads,
@@ -333,11 +364,12 @@ export const JOB_HANDLERS: Record<string, Handler> = {
   enroll_sequences: enrollSequences,
   sequence_step: sequenceStep,
   assistant_reply: assistant,
-  webhook_delivery: async (p) => {
-    await deliverWebhook(p as never);
+  webhook_delivery: async (p, orgId) => {
+    await deliverWebhook(p as never, orgId);
   },
-  login_alert: async (p) => {
-    await sendLoginAlert(String(p.eventId));
+  login_alert: async (p, orgId) => {
+    const ev = await db.loginEvent.findFirst({ where: { id: String(p.eventId), user: { organizationId: orgId } }, select: { id: true } });
+    if (ev) await sendLoginAlert(ev.id);
   },
   ml_new_lead: async (p, orgId) => {
     await onNewLead(await db.organization.findUniqueOrThrow({ where: { id: orgId } }), String(p.leadId));
@@ -355,4 +387,43 @@ export const JOB_HANDLERS: Record<string, Handler> = {
   reencrypt_secrets: async (_p, orgId) => {
     await reencryptSecrets(orgId);
   },
+  payment_reminders: async (_p, orgId) => {
+    await paymentReminders(orgId);
+  },
 };
+
+/** Customer-facing work that must not fail silently: tell a human when a job gives up. */
+const CUSTOMER_FACING: Record<string, string> = {
+  welcome: "Welcome message",
+  ai_call: "AI call",
+  assistant_reply: "AI WhatsApp reply",
+  missed_call_message: "Missed-call message",
+  visit_reminder: "Site-visit reminder",
+  visit_feedback: "Visit feedback request",
+  post_call_analysis: "Call summary",
+  match_notify: "Listing match message",
+  sequence_step: "Nurture sequence step",
+  webhook_delivery: "Webhook delivery",
+};
+
+async function notifyAdmins(orgId: string, title: string, body: string) {
+  const admins = await db.user.findMany({ where: { organizationId: orgId, active: true, role: { in: ["OWNER", "ADMIN"] } }, select: { id: true } });
+  await Promise.all(admins.map((a) => notify({ organizationId: orgId, userId: a.id, title, body, link: "/app/settings?tab=security" })));
+}
+
+export const JOB_FAILURE_HOOKS: Record<string, (p: Record<string, unknown>, orgId: string, error: string) => Promise<void>> = {
+  resend_message: async (p, orgId, error) => giveUpMessage(orgId, String(p.messageId), error),
+};
+for (const [type, label] of Object.entries(CUSTOMER_FACING)) {
+  JOB_FAILURE_HOOKS[type] = async (p, orgId, error) => {
+    const short = error.slice(0, 200);
+    if (p.leadId) {
+      const lead = await db.lead.findFirst({ where: { id: String(p.leadId), organizationId: orgId }, select: { id: true, organizationId: true, assignedToId: true, name: true } });
+      if (lead) {
+        await notifyLeadOwner(lead, `⚠️ ${label} for ${lead.name} failed`, `It was retried and gave up. ${short}`);
+        return;
+      }
+    }
+    await notifyAdmins(orgId, `⚠️ ${label} failed`, `It was retried and gave up. ${short}`);
+  };
+}

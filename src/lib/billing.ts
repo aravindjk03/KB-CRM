@@ -82,7 +82,8 @@ export async function usage(orgId: string) {
   const [users, leads, aiCalls] = await Promise.all([
     db.user.count({ where: { organizationId: orgId, active: true } }),
     db.lead.count({ where: { organizationId: orgId, createdAt: { gte: monthStart } } }),
-    db.call.count({ where: { organizationId: orgId, mode: "ai", createdAt: { gte: monthStart } } }),
+    // Only calls that actually reached Twilio count: retries after an outage must not burn quota
+    db.call.count({ where: { organizationId: orgId, mode: "ai", createdAt: { gte: monthStart }, status: { notIn: ["failed", "queued"] } } }),
   ]);
   return { users, leads, aiCalls };
 }

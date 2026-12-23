@@ -47,6 +47,8 @@ export async function POST(req: Request) {
         locations: f("city") ? [f("city")!] : [],
         notes: lead.field_data.map((x) => `${x.name}: ${x.values.join(", ")}`).join("\n"),
         externalId: lead.id,
+        // Lead Ads forms carry the advertiser's privacy notice and the person's explicit submission
+        consent: true,
       });
     }
   }

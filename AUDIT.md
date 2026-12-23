@@ -91,3 +91,58 @@ Other protections in the new code: the SSO flow uses PKCE, a signed state cookie
 **Testing now: 145 automated tests, all passing on two consecutive runs** (81 unit + 64 integration). The SSO tests run a real mock OIDC provider issuing RS256-signed ID tokens, so the complete flow is exercised. Semgrep: 0 findings. Migration safety check: passing. Load test and zero-downtime drill: see `PERFORMANCE.md`.
 
 **Still not verified with live accounts:** a real Google, Microsoft or Okta sign-in (needs your app registrations), alert emails (needs SMTP), and city lookup (needs the MaxMind database). The code paths are covered by the mock provider and by unit tests.
+
+## Addendum: 23 Dec 2026 — deep review ("grill") and fixes
+
+The full review is in [grill-report-2026-12-23.md](grill-report-2026-12-23.md). It covers architecture, security, error handling, testing and edge cases.
+
+### Fixed in this release
+
+**Security**
+
+| ID | Finding | Fix |
+|---|---|---|
+| S1 | One agency's OIDC provider could sign in as, or link to, a user of another agency | Sign-in is pinned to the workspace it started from; a regression test covers it |
+| S2 | Server-side request forgery (SSRF): IPv6 spellings (IPv4-mapped, NAT64, 6to4) and DNS rebinding got past the URL check | Full IPv6 parsing; outgoing webhook requests go only to the address that was checked; OIDC endpoints are checked too |
+| S3 | `TWILIO_SKIP_SIGNATURE` could switch off webhook checks in production | Honoured only when `APP_URL` is localhost |
+| S4 | Privacy codes: `Math.random`, an attempt counter that two requests could race, codes reusable | Cryptographic random codes; attempts and the verified flip are atomic, so a code works once |
+| S6 | Unreadable tenant secrets silently fell back to the platform's credentials | Raises an error (409), the UI shows a banner, and the secrets are never overwritten |
+| S7, X5 | An agent could re-grant consent or clear Do-not-contact | Managers only, and audited |
+| S8 | Partner portal revealed who owned a duplicate lead | Neutral reply |
+| S9 | Property owner IDs weren't checked against the agency | Checked |
+
+**Errors and reliability**
+
+| ID | Finding | Fix |
+|---|---|---|
+| E1, E2 | A failed message send was lost | Retry outbox: 5 attempts with backoff, then the lead's owner is notified |
+| E3, X1 | Job queue: two workers could run the same job, no lease, no fairness between agencies | `FOR UPDATE SKIP LOCKED` claims, renewed leases, priorities, a round-robin per agency, concurrency, failure hooks, and an admin "Failed background work" panel with retry |
+| E4–E11 | AI timeouts, voice-call errors, call status reported twice, missed messages, swallowed errors, and similar | Timeouts and retries, voice fallback with a callback task, idempotent handlers, errors logged |
+
+**Edge cases**
+
+| ID | Finding | Fix |
+|---|---|---|
+| X2, X3 | Two creations of the same lead at once made duplicates | Advisory transaction lock per phone and email |
+| X4 | A shared Twilio number routed inbound messages to the wrong agency | Routed by the last outbound conversation |
+| X6–X10 | Sequence steps sent twice, a stage change racing another, points awarded twice, quiet hours in the wrong timezone, visits booked in the past or at night | Fixed |
+| X11 | Retention and legal hold keyed on `updatedAt` | New `Lead.closedAt` column |
+| X12 | Budget parser: metres read as millions, ranges, decimal commas | Fixed, with tests |
+| X13, X14, X17 | Merging could restore erased personal data or lose deals; local phone numbers outside India were saved wrongly | Fixed |
+
+**Product (A9):** deals, payment milestones, commissions, a document vault, a calendar feed, opt-in consent, and CSV import with consent and a reason for each failed row.
+
+### Still open (accepted for now)
+
+- **S5:** proving ownership of an SSO domain with a DNS TXT record. Today an admin-declared domain is accepted, and a domain can only be claimed by one agency.
+- **E12, E13:** checking configuration at startup, and request IDs in error logs.
+- **X15:** very large CSV imports (5,000 rows) run within the request instead of as a background job.
+- **A5, A7:** untangling import cycles between `leads`, `jobs` and `automation`, and validating the settings JSON as a whole.
+
+### Verification
+
+- `tsc` and `eslint` are clean.
+- Unit tests: 119 passed.
+- Integration tests: 73 passed, against Postgres 16 and a production build.
+- `check-migrations` reports that all migrations are backward compatible.
+- The new screens were checked in a real browser with no page errors.

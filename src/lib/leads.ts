@@ -1,13 +1,14 @@
 import { z } from "zod";
 import type { Lead, LeadStage, Organization, Prisma } from "@prisma/client";
 import { db } from "./db";
-import { normalizePhone } from "./phone";
+import { countryCodeFor, normalizePhone } from "./phone";
 import { looksLikeSpam, ruleScore } from "./scoring";
 import { logActivity, notifyLeadOwner } from "./activity";
 import { enqueue } from "./jobs";
 import { emitEvent } from "./webhooks";
 import { getSettings, nextContactWindow } from "./settings";
 import { checkLimit } from "./billing";
+import { HttpError } from "./errors";
 import { learnedSpamCheck } from "./ml/automate";
 
 export const leadInput = z.object({
@@ -42,61 +43,34 @@ export type CreateLeadResult = { lead: Lead; duplicate: boolean; spam: string | 
 export async function createLead(
   org: Organization,
   input: LeadInput,
-  ctx: { userId?: string | null; partnerId?: string | null; referredById?: string | null; skipAutomation?: boolean } = {},
+  ctx: {
+    userId?: string | null;
+    partnerId?: string | null;
+    referredById?: string | null;
+    skipAutomation?: boolean;
+    /** Per-channel consent known from the context (e.g. they messaged us on WhatsApp first). */
+    consent?: Partial<Record<"whatsapp" | "sms" | "email" | "call", boolean>>;
+  } = {},
 ): Promise<CreateLeadResult> {
-  const phoneNormalized = normalizePhone(input.phone);
+  const phoneNormalized = normalizePhone(input.phone, countryCodeFor(org));
   const email = input.email ? input.email.toLowerCase() : null;
   const source = input.source || "manual";
 
-  // 1. Dedupe on phone or email within the tenant
-  const or: Prisma.LeadWhereInput[] = [];
-  if (phoneNormalized) or.push({ phoneNormalized });
-  if (email) or.push({ email });
-  const existing = or.length
-    ? await db.lead.findFirst({ where: { organizationId: org.id, OR: or }, orderBy: { createdAt: "asc" } })
-    : null;
-
-  if (existing) {
-    const merged = await db.lead.update({
-      where: { id: existing.id },
-      data: {
-        phone: existing.phone ?? input.phone,
-        phoneNormalized: existing.phoneNormalized ?? phoneNormalized,
-        email: existing.email ?? email,
-        budgetMin: existing.budgetMin ?? input.budgetMin,
-        budgetMax: existing.budgetMax ?? input.budgetMax,
-        intent: existing.intent ?? input.intent,
-        timeline: input.timeline ?? existing.timeline,
-        locations: Array.from(new Set([...existing.locations, ...(input.locations ?? [])])),
-        propertyTypes: Array.from(new Set([...existing.propertyTypes, ...(input.propertyTypes ?? [])])),
-        // A re-enquiry on a lost lead revives it
-        stage: existing.stage === "CLOSED_LOST" ? "NEW" : existing.stage,
-        heatScore: { increment: 2 },
-      },
-    });
-    if (input.propertyId) await linkProperty(org.id, merged.id, input.propertyId);
-    await logActivity({
-      organizationId: org.id,
-      leadId: merged.id,
-      userId: ctx.userId,
-      type: "system",
-      title: `Re-enquiry via ${source}`,
-      body: input.notes ?? undefined,
-      meta: { partnerId: ctx.partnerId ?? null },
-    });
-    await rescore(merged.id);
-    await notifyLeadOwner(merged, `🔁 ${merged.name} enquired again`, `New enquiry via ${source}. Strike while they're warm.`);
-    return { lead: merged, duplicate: true, spam: null };
-  }
-
-  await checkLimit(org, "leads");
-
-  // 2. Spam check: rules first, then the agency's learned spam model (A11)
+  // 1. Spam check and plan limit are evaluated up front (they don't need the intake lock).
   let spam = looksLikeSpam({ ...input, email });
   const learned = await learnedSpamCheck(org, { name: input.name, email, source, notes: input.notes ?? null, phoneNormalized });
   if (!spam && learned !== null && learned >= 0.9) spam = `matches spam your team flagged before (${Math.round(learned * 100)}%)`;
+  // Over the plan limit: a real customer enquiry is never thrown away. Staff get the upgrade
+  // prompt; enquiries from forms/webhooks are stored, flagged, and not automated.
+  let overQuota = false;
+  let limitError: unknown = null;
+  try {
+    await checkLimit(org, "leads");
+  } catch (e) {
+    if (!(e instanceof HttpError) || e.status !== 402 || ctx.userId) limitError = e;
+    else overQuota = true;
+  }
 
-  const settings = getSettings(org);
   const data: Prisma.LeadUncheckedCreateInput = {
     organizationId: org.id,
     name: input.name,
@@ -114,24 +88,79 @@ export async function createLead(
     needsLoan: input.needsLoan ?? null,
     language: input.language ?? null,
     notes: input.notes ?? null,
-    tags: input.tags ?? [],
+    tags: overQuota ? Array.from(new Set([...(input.tags ?? []), "over_quota"])) : input.tags ?? [],
     externalId: input.externalId ?? null,
     isSpam: Boolean(spam),
     spamProb: learned,
     partnerId: ctx.partnerId ?? null,
     referredById: ctx.referredById ?? null,
-    consentWhatsapp: input.consent ?? true,
-    consentSms: input.consent ?? true,
-    consentEmail: input.consent ?? true,
-    consentCall: input.consent ?? true,
+    // Opt-in only (TRAI/DPDP): consent must be given explicitly; nothing is assumed.
+    consentWhatsapp: ctx.consent?.whatsapp ?? input.consent === true,
+    consentSms: ctx.consent?.sms ?? input.consent === true,
+    consentEmail: ctx.consent?.email ?? input.consent === true,
+    consentCall: ctx.consent?.call ?? input.consent === true,
   };
   const { score, reasons } = ruleScore(data as Partial<Lead>);
   data.score = score;
   data.scoreReason = reasons.join(", ");
 
-  let lead = await db.lead.create({ data });
-  if (input.propertyId) await linkProperty(org.id, lead.id, input.propertyId);
+  // 2. Dedupe + create, serialised per (org, phone) and (org, email) with transaction-scoped
+  // advisory locks: two simultaneous submissions of the same person (double-tap, webhook retry,
+  // two web replicas) produce one lead. Everything inside uses the one transaction connection.
+  const lockKeys = Array.from(new Set([phoneNormalized, email].filter(Boolean).map((k) => `lead:${org.id}:${k}`))).sort();
+  const { lead: created, existing } = await db.$transaction(
+    async (tx) => {
+      for (const key of lockKeys) await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${key}))`;
+      const or: Prisma.LeadWhereInput[] = [];
+      if (phoneNormalized) or.push({ phoneNormalized });
+      if (email) or.push({ email });
+      const found = or.length ? await tx.lead.findFirst({ where: { organizationId: org.id, anonymizedAt: null, OR: or }, orderBy: { createdAt: "asc" } }) : null;
+      if (found) {
+        const merged = await tx.lead.update({
+          where: { id: found.id },
+          data: {
+            phone: found.phone ?? input.phone,
+            phoneNormalized: found.phoneNormalized ?? phoneNormalized,
+            email: found.email ?? email,
+            budgetMin: found.budgetMin ?? input.budgetMin,
+            budgetMax: found.budgetMax ?? input.budgetMax,
+            intent: found.intent ?? input.intent,
+            timeline: input.timeline ?? found.timeline,
+            locations: Array.from(new Set([...found.locations, ...(input.locations ?? [])])),
+            propertyTypes: Array.from(new Set([...found.propertyTypes, ...(input.propertyTypes ?? [])])),
+            // A re-enquiry on a lost lead revives it
+            stage: found.stage === "CLOSED_LOST" ? "NEW" : found.stage,
+            heatScore: { increment: 2 },
+            // A fresh, explicit opt-in on the form re-grants consent; it is never silently removed here.
+            ...(input.consent === true && !found.doNotContact ? { consentWhatsapp: true, consentSms: true, consentEmail: true, consentCall: true } : {}),
+          },
+        });
+        return { lead: merged, existing: true };
+      }
+      if (limitError) throw limitError;
+      return { lead: await tx.lead.create({ data }), existing: false };
+    },
+    { timeout: 30_000, maxWait: 15_000 },
+  );
 
+  if (existing) {
+    if (input.propertyId) await linkProperty(org.id, created.id, input.propertyId);
+    await logActivity({
+      organizationId: org.id,
+      leadId: created.id,
+      userId: ctx.userId,
+      type: "system",
+      title: `Re-enquiry via ${source}`,
+      body: input.notes ?? undefined,
+      meta: { partnerId: ctx.partnerId ?? null },
+    });
+    await rescore(created.id);
+    await notifyLeadOwner(created, `🔁 ${created.name} enquired again`, `New enquiry via ${source}. Strike while they're warm.`);
+    return { lead: created, duplicate: true, spam: null };
+  }
+
+  let lead = created;
+  if (input.propertyId) await linkProperty(org.id, lead.id, input.propertyId);
   await logActivity({
     organizationId: org.id,
     leadId: lead.id,
@@ -142,13 +171,15 @@ export async function createLead(
   });
 
   // 3. Auto-assign
-  if (!spam) lead = (await autoAssign(org, lead, settings.routing.strategy)) ?? lead;
+  if (!spam) lead = (await autoAssign(org, lead, getSettings(org).routing.strategy)) ?? lead;
 
   await emitEvent(org.id, "lead.created", publicLead(lead));
   if (!spam) await enqueue(org.id, "ml_new_lead", { leadId: lead.id }, { delaySeconds: 2 });
 
   // 4. Speed-to-lead automation
-  if (!spam && !ctx.skipAutomation) await startSpeedToLead(org, lead);
+  if (overQuota) {
+    await notifyLeadOwner(lead, `⚠️ ${lead.name} arrived over your plan's lead limit`, "The enquiry is saved but automations were not started. Upgrade in Settings → Billing.");
+  } else if (!spam && !ctx.skipAutomation) await startSpeedToLead(org, lead);
 
   return { lead, duplicate: false, spam };
 }
@@ -214,10 +245,13 @@ export async function rescore(leadId: string) {
 export async function changeStage(org: Organization, leadId: string, stage: LeadStage, userId?: string | null, extra?: { lostReason?: string; dealValue?: number }) {
   const lead = await db.lead.findFirstOrThrow({ where: { id: leadId, organizationId: org.id } });
   if (lead.stage === stage) return lead;
-  const updated = await db.lead.update({
-    where: { id: leadId },
-    data: { stage, lostReason: extra?.lostReason ?? lead.lostReason, dealValue: extra?.dealValue ?? lead.dealValue },
+  // Conditional update: of two concurrent identical stage changes only one "wins" (and awards points).
+  const moved = await db.lead.updateMany({
+    where: { id: leadId, organizationId: org.id, stage: lead.stage },
+    data: { stage, lostReason: extra?.lostReason ?? lead.lostReason, dealValue: extra?.dealValue ?? lead.dealValue, ...(stage === "CLOSED_WON" || stage === "CLOSED_LOST" ? { closedAt: new Date() } : {}) },
   });
+  const updated = await db.lead.findUniqueOrThrow({ where: { id: leadId } });
+  if (!moved.count) return updated;
   await logActivity({
     organizationId: org.id,
     leadId,
@@ -227,7 +261,10 @@ export async function changeStage(org: Organization, leadId: string, stage: Lead
     body: extra?.lostReason ? `Reason: ${extra.lostReason}` : undefined,
   });
   if (userId && (stage === "BOOKED" || stage === "CLOSED_WON")) {
-    await db.user.update({ where: { id: userId }, data: { points: { increment: 20 } } });
+    // once per lead per milestone: toggling BOOKED → NEGOTIATION → BOOKED earns nothing extra
+    const tag = `pts:${stage}`;
+    const award = await db.lead.updateMany({ where: { id: leadId, NOT: { tags: { has: tag } } }, data: { tags: { push: tag } } });
+    if (award.count) await db.user.update({ where: { id: userId }, data: { points: { increment: 20 } } });
   }
   if (stage === "CLOSED_LOST") await enqueue(org.id, "enroll_sequences", { leadId, trigger: "lost" });
   if (stage === "CLOSED_WON") {

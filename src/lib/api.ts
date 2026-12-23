@@ -5,6 +5,7 @@ import { currentUser, isAdmin, isManager, type CurrentUser } from "./auth";
 import Anthropic from "@anthropic-ai/sdk";
 import { HttpError } from "./errors";
 import { AiUnavailableError } from "./ai";
+import { SecretsUnreadableError } from "./settings";
 export { HttpError };
 
 export function json(data: unknown, init?: number | ResponseInit) {
@@ -36,6 +37,7 @@ export function errorResponse(e: unknown) {
   if (e instanceof HttpError) return json({ error: e.message }, e.status);
   if (e instanceof ZodError) return json({ error: "Invalid input", issues: e.issues }, 400);
   if (e instanceof AiUnavailableError) return json({ error: e.message }, 503);
+  if (e instanceof SecretsUnreadableError) return json({ error: e.message }, 409);
   if (e instanceof Anthropic.APIError) {
     console.error("Anthropic API error", e.status, e.message);
     return json({ error: e.status === 401 ? "AI key is invalid — update it in Settings → Integrations" : "The AI service is temporarily unavailable, please retry" }, 502);

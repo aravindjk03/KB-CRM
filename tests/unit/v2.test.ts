@@ -142,7 +142,7 @@ describe("privacy CSV export", () => {
     const d = {
       exportedAt: "", agency: "A",
       profile: { name: "=HYPERLINK(\"evil\")", phone: "+91", notes: "line1\nline2, \"quoted\"" },
-      messages: [{ at: "2026-01-01", channel: "WHATSAPP", direction: "INBOUND", body: "வணக்கம்" }], calls: [], visits: [], propertiesShared: [], activity: [],
+      messages: [{ at: "2026-01-01", channel: "WHATSAPP", direction: "INBOUND", body: "வணக்கம்" }], calls: [], visits: [], propertiesShared: [], activity: [], deals: [], documents: [],
     } as unknown as LeadExport;
     const csv = toCsv(d);
     expect(csv.startsWith("\uFEFF")).toBe(true);

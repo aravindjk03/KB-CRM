@@ -5,11 +5,19 @@ import { propertyPatch } from "../schema";
 
 type Ctx = { params: Promise<{ id: string }> };
 
+async function assertOwnerInOrg(ownerId: string | null | undefined, organizationId: string) {
+  if (!ownerId) return;
+  const o = await db.propertyOwner.findFirst({ where: { id: ownerId, organizationId }, select: { id: true } });
+  if (!o) throw new HttpError(400, "Unknown owner");
+}
+
+
 export const PATCH = route("user", async (req, user, ctx: Ctx) => {
   const id = (await ctx.params).id;
   const p = await db.property.findFirst({ where: { id, organizationId: user.organizationId } });
   if (!p) throw new HttpError(404, "Property not found");
   const input = await body(req, propertyPatch);
+  await assertOwnerInOrg(input.ownerId, user.organizationId);
   const priceDrop = input.price != null && input.price < p.price;
   const updated = await db.property.update({
     where: { id },

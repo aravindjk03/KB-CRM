@@ -46,6 +46,9 @@ export type OrgSettings = {
     messageDays: number; // redact message bodies
     legalHoldYears: number; // booked/won deals are kept this long before personal data can be removed
   };
+  commissions: {
+    agentPct: number; // default agent commission on a deal, % of value (0 = don't auto-create)
+  };
   ml: {
     intentActions: boolean; // A1: act on inbound message intent
     autoExtract: boolean; // A2: fill budget/BHK/area from messages & notes
@@ -60,6 +63,8 @@ export type OrgSettings = {
     twilioPhoneNumber?: string;
     twilioWhatsappNumber?: string;
     emailFrom?: string;
+    // Calling code used for locally-written numbers (e.g. "91", "1", "971"); derived from the timezone if unset
+    countryCode?: string;
   };
 };
 
@@ -105,6 +110,7 @@ export const DEFAULT_SETTINGS: OrgSettings = {
   },
   routing: { strategy: "area_match" },
   retention: { lostLeadAnonymizeDays: 730, spamDeleteDays: 30, callRecordingDays: 365, messageDays: 1095, legalHoldYears: 8 },
+  commissions: { agentPct: 0 },
   ml: { intentActions: true, autoExtract: true, winPredictor: true, bestCallTime: true, duplicateFinder: true, noShowPredictor: true, spamLearner: true },
   channels: {},
 };
@@ -149,16 +155,41 @@ export function getSettings(org: Pick<Organization, "settings">): OrgSettings {
   return merge(DEFAULT_SETTINGS, (org.settings ?? {}) as DeepPartial<OrgSettings>);
 }
 
-/** Tenant secrets, falling back to platform-level env vars (SaaS mode: the platform supplies them). */
-export function getSecrets(org: Pick<Organization, "secrets">): OrgSecrets {
-  let own: OrgSecrets = {};
-  if (org.secrets) {
-    try {
-      own = JSON.parse(decrypt(org.secrets));
-    } catch {
-      own = {};
-    }
+/**
+ * Thrown when a tenant has stored secrets that cannot be decrypted (e.g. a key was
+ * removed from ENCRYPTION_KEYS). We never silently fall back to platform credentials
+ * in that case: the tenant's traffic would go out on the platform's account, and a later
+ * save would overwrite (erase) their real secrets.
+ */
+export class SecretsUnreadableError extends Error {
+  constructor(public orgId?: string) {
+    super("Stored integration secrets cannot be decrypted. Check ENCRYPTION_KEYS (a key version may be missing).");
   }
+}
+
+function ownSecrets(org: Pick<Organization, "secrets"> & { id?: string }): OrgSecrets {
+  if (!org.secrets) return {};
+  try {
+    return JSON.parse(decrypt(org.secrets)) as OrgSecrets;
+  } catch {
+    console.error(`[secrets] cannot decrypt secrets for org ${org.id ?? "?"}; refusing to fall back to platform credentials`);
+    throw new SecretsUnreadableError(org.id);
+  }
+}
+
+/** True when the tenant has stored secrets we cannot read. */
+export function secretsUnreadable(org: Pick<Organization, "secrets">): boolean {
+  try {
+    ownSecrets(org);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** Tenant secrets, falling back to platform-level env vars (SaaS mode: the platform supplies them). */
+export function getSecrets(org: Pick<Organization, "secrets"> & { id?: string }): OrgSecrets {
+  const own = ownSecrets(org);
   return {
     twilioAccountSid: own.twilioAccountSid || process.env.TWILIO_ACCOUNT_SID,
     twilioAuthToken: own.twilioAuthToken || process.env.TWILIO_AUTH_TOKEN,
@@ -182,13 +213,14 @@ export function getChannels(org: Pick<Organization, "settings">) {
 /** Which secrets the tenant has set themselves (never returns values). */
 export function secretStatus(org: Pick<Organization, "secrets">): Record<string, boolean> {
   let own: OrgSecrets = {};
-  if (org.secrets) {
-    try {
-      own = JSON.parse(decrypt(org.secrets));
-    } catch {}
+  let unreadable = false;
+  try {
+    own = ownSecrets(org);
+  } catch {
+    unreadable = true;
   }
   const env = getSecrets({ secrets: null });
-  const out: Record<string, boolean> = {};
+  const out: Record<string, boolean> = { unreadable };
   for (const k of SECRET_KEYS) {
     out[k] = Boolean(own[k]);
     out[`${k}_platform`] = Boolean(env[k]);
@@ -198,12 +230,8 @@ export function secretStatus(org: Pick<Organization, "secrets">): Record<string,
 
 export async function updateSecrets(orgId: string, patch: Partial<OrgSecrets>) {
   const org = await db.organization.findUniqueOrThrow({ where: { id: orgId } });
-  let own: OrgSecrets = {};
-  if (org.secrets) {
-    try {
-      own = JSON.parse(decrypt(org.secrets));
-    } catch {}
-  }
+  // Throws SecretsUnreadableError rather than re-encrypting {} over secrets we can't read.
+  const own = ownSecrets(org);
   for (const k of SECRET_KEYS) {
     const v = patch[k];
     if (v === "") delete own[k];
@@ -224,6 +252,12 @@ export function localHour(timezone: string, at = new Date()): number {
 }
 
 /** Returns the next allowed time to contact (now if outside quiet hours). */
+function tzOffsetMs(tz: string, at: Date): number {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(at);
+  const g = (k: string) => Number(parts.find((p) => p.type === k)?.value);
+  return Date.UTC(g("year"), g("month") - 1, g("day"), g("hour") % 24, g("minute"), g("second")) - Math.floor(at.getTime() / 1000) * 1000;
+}
+
 export function nextContactWindow(org: Pick<Organization, "settings" | "timezone">, at = new Date()): Date {
   const { quietHoursStart, quietHoursEnd } = getSettings(org).automation;
   let t = new Date(at);
@@ -232,8 +266,9 @@ export function nextContactWindow(org: Pick<Organization, "settings" | "timezone
     const quiet =
       quietHoursStart > quietHoursEnd ? h >= quietHoursStart || h < quietHoursEnd : h >= quietHoursStart && h < quietHoursEnd;
     if (!quiet) return t;
-    t = new Date(t.getTime() + 60 * 60 * 1000);
-    t.setMinutes(0, 0, 0);
+    // next top of the hour in the ORG's timezone (half-hour zones like IST included)
+    const off = tzOffsetMs(org.timezone, t);
+    t = new Date(Math.floor((t.getTime() + off) / 3600_000) * 3600_000 + 3600_000 - off);
   }
   return t;
 }

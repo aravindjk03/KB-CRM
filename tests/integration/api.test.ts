@@ -282,7 +282,12 @@ describe("partner portal", () => {
     await c.req("/api/leads", { body: { name: "Existing Client", phone: P("9888800001") } });
     const p = new Client();
     expect((await p.req(`/api/portal/partner/${token}`, { body: { name: "New Client", phone: P("9888800002") } })).json.duplicate).toBe(false);
-    expect((await p.req(`/api/portal/partner/${token}`, { body: { name: "Dup", phone: P("9888800001") } })).json.duplicate).toBe(true);
+    // someone else's client: neutral answer, no "already registered" leak
+    const dup = (await p.req(`/api/portal/partner/${token}`, { body: { name: "Dup", phone: P("9888800001") } })).json;
+    expect(dup.duplicate).toBe(false);
+    expect(dup.message).not.toMatch(/already/i);
+    // their own client: told so
+    expect((await p.req(`/api/portal/partner/${token}`, { body: { name: "New Client", phone: P("9888800002") } })).json.duplicate).toBe(true);
     expect((await p.req(`/api/portal/partner/${"0".repeat(64)}`, { body: { name: "X", phone: P("9888800003") } })).status).toBe(404);
   });
 });

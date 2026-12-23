@@ -95,26 +95,29 @@ model Organization {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  users          User[]
-  leads          Lead[]
-  properties     Property[]
-  activities     Activity[]
-  tasks          Task[]
-  visits         SiteVisit[]
-  calls          Call[]
-  messages       Message[]
-  jobs           Job[]
-  apiKeys        ApiKey[]
-  webhooks       WebhookEndpoint[]
-  partners       ChannelPartner[]
-  owners         PropertyOwner[]
-  trackingLinks  TrackingLink[]
-  notifications  Notification[]
-  sequences      Sequence[]
-  auditLogs      AuditLog[]
-  dataRequests   DataRequest[]
-  mlModels       MlModel[]
-  duplicates     DuplicateSuggestion[]
+  users         User[]
+  leads         Lead[]
+  properties    Property[]
+  activities    Activity[]
+  tasks         Task[]
+  visits        SiteVisit[]
+  calls         Call[]
+  messages      Message[]
+  jobs          Job[]
+  apiKeys       ApiKey[]
+  webhooks      WebhookEndpoint[]
+  partners      ChannelPartner[]
+  owners        PropertyOwner[]
+  trackingLinks TrackingLink[]
+  notifications Notification[]
+  sequences     Sequence[]
+  auditLogs     AuditLog[]
+  dataRequests  DataRequest[]
+  mlModels      MlModel[]
+  duplicates    DuplicateSuggestion[]
+  deals         Deal[]
+  commissions   Commission[]
+  documents     Document[]
 }
 
 model User {
@@ -143,64 +146,71 @@ model User {
   notifications Notification[]
   identities    UserIdentity[]
   loginEvents   LoginEvent[]
+  deals         Deal[]
+  commissions   Commission[]
+  documents     Document[]     @relation("UploadedDocuments")
+  // Secret for the personal calendar feed (site visits → Google/Outlook/Apple Calendar)
+  calendarToken String?        @unique
 
   @@index([organizationId])
 }
 
 model Lead {
-  id             String       @id @default(cuid())
-  organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  name           String
-  phone          String?
+  id              String          @id @default(cuid())
+  organizationId  String
+  organization    Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name            String
+  phone           String?
   phoneNormalized String?
-  email          String?
-  source         String       @default("manual") // website, facebook, portal:<name>, whatsapp, walkin, partner, referral, api
-  stage          LeadStage    @default(NEW)
-  score          Int          @default(0)
-  scoreReason    String?
-  intent         String?      // buy | rent | sell | invest
-  budgetMin      Int?
-  budgetMax      Int?
-  locations      String[]     @default([])
-  propertyTypes  String[]     @default([]) // apartment, villa, plot, office...
-  bedrooms       Int?
-  timeline       String?      // immediate, 1-3 months, 3-6 months, exploring
-  needsLoan      Boolean?
-  language       String?
-  notes          String?
-  tags           String[]     @default([])
+  email           String?
+  source          String          @default("manual") // website, facebook, portal:<name>, whatsapp, walkin, partner, referral, api
+  stage           LeadStage       @default(NEW)
+  score           Int             @default(0)
+  scoreReason     String?
+  intent          String? // buy | rent | sell | invest
+  budgetMin       Int?
+  budgetMax       Int?
+  locations       String[]        @default([])
+  propertyTypes   String[]        @default([]) // apartment, villa, plot, office...
+  bedrooms        Int?
+  timeline        String? // immediate, 1-3 months, 3-6 months, exploring
+  needsLoan       Boolean?
+  language        String?
+  notes           String?
+  tags            String[]        @default([])
   // Consent / compliance
-  consentCall     Boolean     @default(true)
-  consentWhatsapp Boolean     @default(true)
-  consentSms      Boolean     @default(true)
-  consentEmail    Boolean     @default(true)
-  doNotContact    Boolean     @default(false)
-  isSpam          Boolean     @default(false)
+  consentCall     Boolean         @default(true)
+  consentWhatsapp Boolean         @default(true)
+  consentSms      Boolean         @default(true)
+  consentEmail    Boolean         @default(true)
+  doNotContact    Boolean         @default(false)
+  isSpam          Boolean         @default(false)
   // Relationships
-  assignedToId   String?
-  assignedTo     User?        @relation("AssignedLeads", fields: [assignedToId], references: [id], onDelete: SetNull)
-  partnerId      String?
-  partner        ChannelPartner? @relation(fields: [partnerId], references: [id], onDelete: SetNull)
-  referredById   String?
-  referredBy     Lead?        @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
-  referrals      Lead[]       @relation("Referrals")
-  referralCode   String       @unique @default(dbgenerated("replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '')"))
-  lostReason     String?
-  dealValue      Int?
+  assignedToId    String?
+  assignedTo      User?           @relation("AssignedLeads", fields: [assignedToId], references: [id], onDelete: SetNull)
+  partnerId       String?
+  partner         ChannelPartner? @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  referredById    String?
+  referredBy      Lead?           @relation("Referrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals       Lead[]          @relation("Referrals")
+  referralCode    String          @unique @default(dbgenerated("replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '')"))
+  lostReason      String?
+  dealValue       Int?
   lastContactedAt DateTime?
-  nextFollowUpAt DateTime?
-  heatScore      Int          @default(0) // engagement from tracked links
-  externalId     String?
+  nextFollowUpAt  DateTime?
+  heatScore       Int             @default(0) // engagement from tracked links
+  externalId      String?
   // AI-lite (offline models)
-  winProb        Float?       // A4 conversion predictor, 0..1
-  winFactors     Json?        // top contributing factors
-  spamProb       Float?       // A11 learned spam probability
+  winProb         Float? // A4 conversion predictor, 0..1
+  winFactors      Json? // top contributing factors
+  spamProb        Float? // A11 learned spam probability
   // Privacy
-  anonymizedAt   DateTime?
-  legalHoldUntil DateTime?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  anonymizedAt    DateTime?
+  legalHoldUntil  DateTime?
+  // When the deal was won or lost (retention and anniversaries must not drift with every background update)
+  closedAt        DateTime?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
 
   activities    Activity[]
   tasks         Task[]
@@ -210,6 +220,8 @@ model Lead {
   interests     LeadProperty[]
   trackingLinks TrackingLink[]
   enrollments   SequenceEnrollment[]
+  deals         Deal[]
+  documents     Document[]
 
   @@index([organizationId, stage])
   @@index([organizationId, phoneNormalized])
@@ -265,6 +277,8 @@ model Property {
   interests     LeadProperty[]
   visits        SiteVisit[]
   trackingLinks TrackingLink[]
+  deals         Deal[]
+  documents     Document[]
 
   @@index([organizationId, status])
   @@index([organizationId, city, locality])
@@ -290,7 +304,7 @@ model Activity {
   lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
   userId         String?
   user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
-  type           String       // note, call, message, email, stage_change, assignment, visit, ai, tracking, system
+  type           String // note, call, message, email, stage_change, assignment, visit, ai, tracking, system
   title          String
   body           String?
   meta           Json?
@@ -314,6 +328,7 @@ model Task {
   createdAt      DateTime     @default(now())
 
   @@index([organizationId, done, dueAt])
+  @@index([leadId])
 }
 
 model SiteVisit {
@@ -333,10 +348,11 @@ model SiteVisit {
   checkInLng     Float?
   feedback       String?
   rating         Int?
-  noShowRisk     Float?       // A9 predictor, 0..1
+  noShowRisk     Float? // A9 predictor, 0..1
   createdAt      DateTime     @default(now())
 
   @@index([organizationId, scheduledAt])
+  @@index([leadId, scheduledAt])
 }
 
 model Call {
@@ -356,12 +372,13 @@ model Call {
   summary        String?
   sentiment      String?
   objections     String[]     @default([])
-  outcome        String?      // qualified, visit_booked, transferred, not_interested, no_answer, callback
+  outcome        String? // qualified, visit_booked, transferred, not_interested, no_answer, callback
   extracted      Json?
   attempt        Int          @default(1)
   createdAt      DateTime     @default(now())
   endedAt        DateTime?
 
+  @@index([leadId])
   @@index([organizationId, createdAt])
 }
 
@@ -384,9 +401,12 @@ model Message {
   // A1 intent classifier
   intent         String?
   intentScore    Float?
-  intentLabel    String?      // agent-corrected label (training data)
+  intentLabel    String? // agent-corrected label (training data)
   createdAt      DateTime     @default(now())
 
+  // Twilio retries webhooks: one row per provider message id (NULLs allowed for not-yet-sent)
+  @@unique([organizationId, providerId])
+  @@index([to, createdAt])
   @@index([organizationId, createdAt])
   @@index([leadId, createdAt])
 }
@@ -404,22 +424,28 @@ model Job {
   maxAttempts    Int          @default(3)
   lastError      String?
   dedupeKey      String?      @unique
+  // Higher runs first (speed-to-lead and replies beat batch work)
+  priority       Int          @default(0)
+  // Lease: a RUNNING job whose lease expired is presumed dead and may be recovered
+  lockedUntil    DateTime?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
   @@index([status, runAt])
+  @@index([status, priority, runAt])
+  @@index([status, lockedUntil])
 }
 
 model Sequence {
-  id             String       @id @default(cuid())
+  id             String               @id @default(cuid())
   organizationId String
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   name           String
-  trigger        String       @default("lead_created") // lead_created, no_answer, visit_completed, lost, manual
-  active         Boolean      @default(true)
+  trigger        String               @default("lead_created") // lead_created, no_answer, visit_completed, lost, manual
+  active         Boolean              @default(true)
   // [{delayMinutes, channel, template, aiPersonalize}]
-  steps          Json         @default("[]")
-  createdAt      DateTime     @default(now())
+  steps          Json                 @default("[]")
+  createdAt      DateTime             @default(now())
   enrollments    SequenceEnrollment[]
 
   @@index([organizationId, trigger])
@@ -467,6 +493,8 @@ model ChannelPartner {
   active         Boolean      @default(true)
   createdAt      DateTime     @default(now())
   leads          Lead[]
+
+  commissions Commission[]
 
   @@index([organizationId])
 }
@@ -520,8 +548,8 @@ model UserIdentity {
   id        String   @id @default(cuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  provider  String   // google | microsoft | oidc
-  subject   String   // stable id from the identity provider
+  provider  String // google | microsoft | oidc
+  subject   String // stable id from the identity provider
   email     String
   createdAt DateTime @default(now())
 
@@ -533,7 +561,7 @@ model LoginEvent {
   id        String   @id @default(cuid())
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  method    String   // password | google | microsoft | oidc
+  method    String // password | google | microsoft | oidc
   ip        String?
   userAgent String?
   deviceId  String?
@@ -550,10 +578,10 @@ model AuditLog {
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  actorType      String       // user | customer | system | api
+  actorType      String // user | customer | system | api
   actorId        String?
   actorLabel     String?
-  action         String       // e.g. privacy.export, privacy.anonymize, auth.sso_login, keys.reencrypt
+  action         String // e.g. privacy.export, privacy.anonymize, auth.sso_login, keys.reencrypt
   targetType     String?
   targetId       String?
   meta           Json?
@@ -570,15 +598,15 @@ model DataRequest {
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   leadId         String?
-  type           String       // export | delete
-  channel        String       // admin | self_service
+  type           String // export | delete
+  channel        String // admin | self_service
   status         String       @default("pending") // pending | verified | completed | on_hold | rejected
-  contact        String?      // phone/email used for self-service verification
+  contact        String? // phone/email used for self-service verification
   otpHash        String?
   otpExpiresAt   DateTime?
   attempts       Int          @default(0)
   verifiedAt     DateTime?
-  scheduledFor   DateTime?    // delete during legal hold → anonymise when hold ends
+  scheduledFor   DateTime? // delete during legal hold → anonymise when hold ends
   completedAt    DateTime?
   createdAt      DateTime     @default(now())
 
@@ -590,7 +618,7 @@ model MlModel {
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  kind           String       // intent | spam | win | noshow | calltime
+  kind           String // intent | spam | win | noshow | calltime
   data           Json
   metrics        Json?
   trainedAt      DateTime     @default(now())
@@ -612,4 +640,109 @@ model DuplicateSuggestion {
 
   @@unique([leadAId, leadBId])
   @@index([organizationId, status])
+}
+
+// ------------------------------------------------------------------ transactions (23 Dec 2026)
+
+/**
+ * A transaction with a buyer/tenant: one lead can have several (two flats, a flat and a plot).
+ */
+model Deal {
+  id                String        @id @default(cuid())
+  organizationId    String
+  organization      Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leadId            String
+  lead              Lead          @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  propertyId        String?
+  property          Property?     @relation(fields: [propertyId], references: [id], onDelete: SetNull)
+  ownerId           String? // agent responsible
+  owner             User?         @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  title             String
+  kind              String        @default("sale") // sale | rent | lease
+  // negotiation → token_paid → agreement → registration → closed | cancelled
+  stage             String        @default("negotiation")
+  value             Int // agreed price (or monthly rent)
+  bookingAmount     Int?
+  expectedCloseDate DateTime?
+  agreementDate     DateTime?
+  closedAt          DateTime?
+  cancelReason      String?
+  notes             String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  payments          DealPayment[]
+  commissions       Commission[]
+  documents         Document[]
+
+  @@index([organizationId, stage])
+  @@index([leadId])
+}
+
+/**
+ * Payment milestones (token, agreement, registration, possession...).
+ */
+model DealPayment {
+  id        String    @id @default(cuid())
+  dealId    String
+  deal      Deal      @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  label     String
+  amount    Int
+  dueDate   DateTime?
+  paidAt    DateTime?
+  reference String? // cheque / UTR / receipt number
+  createdAt DateTime  @default(now())
+
+  @@index([dealId])
+}
+
+/**
+ * Who earns what on a deal: the agent and/or a channel partner.
+ */
+model Commission {
+  id             String          @id @default(cuid())
+  organizationId String
+  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  dealId         String
+  deal           Deal            @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  partnerId      String?
+  partner        ChannelPartner? @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+  pct            Float
+  amount         Int
+  status         String          @default("pending") // pending | approved | paid | void
+  paidAt         DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([organizationId, status])
+  @@index([dealId])
+}
+
+/**
+ * Files attached to a lead, deal or property (KYC, agreements, receipts, brochures). Stored in Postgres.
+ */
+model Document {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leadId         String?
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  dealId         String?
+  deal           Deal?        @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  propertyId     String?
+  property       Property?    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  kind           String       @default("other") // kyc | agreement | receipt | brochure | floor_plan | other
+  filename       String
+  mime           String
+  size           Int
+  sha256         String
+  data           Bytes
+  uploadedById   String?
+  uploadedBy     User?        @relation("UploadedDocuments", fields: [uploadedById], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId, leadId])
+  @@index([dealId])
+  @@index([propertyId])
 }

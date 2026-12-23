@@ -1,6 +1,6 @@
 import { db } from "@/lib/db";
 import { formParams, twiml, validTwilioRequest, xml } from "@/lib/providers/twilio";
-import { orgForNumber } from "@/lib/inbound";
+import { routeInbound } from "@/lib/inbound";
 import { normalizePhone } from "@/lib/phone";
 import { createLead } from "@/lib/leads";
 import { createInboundCall, voiceStep } from "@/lib/voice";
@@ -9,7 +9,7 @@ import { appUrl } from "@/lib/settings";
 /** Configure this as the "A call comes in" webhook on your Twilio number. */
 export async function POST(req: Request) {
   const params = await formParams(req);
-  const org = await orgForNumber(params.To || "", params.From || "");
+  const org = (await routeInbound(params.To || "", params.From || ""))?.org ?? null;
   const r = twiml();
   if (!org || !validTwilioRequest(org, req.headers.get("x-twilio-signature"), appUrl("/api/webhooks/twilio/voice/inbound"), params)) {
     r.say("Sorry, this number is not configured.");

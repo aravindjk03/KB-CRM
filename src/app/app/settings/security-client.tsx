@@ -124,3 +124,53 @@ export function KeyRotation({ current, stored }: { current: number; stored: numb
     </section>
   );
 }
+
+type FailedJob = { id: string; type: string; attempts: number; lastError: string | null; updatedAt: string; leadId: string | null };
+
+/** Jobs that gave up after all retries (messages not sent, calls not placed...), with one-click retry. */
+export function FailedJobs({ jobs }: { jobs: FailedJob[] }) {
+  const router = useRouter();
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <section className="card p-5">
+      <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold"><RefreshCw className="h-4 w-4 text-muted" />Failed background work ({jobs.length})</h2>
+      <p className="mb-3 text-xs text-muted">Things the system tried several times and couldn&apos;t do. The lead&apos;s owner was notified for anything customer-facing.</p>
+      <ErrorText error={err} />
+      {jobs.length === 0 ? <p className="text-sm text-muted">Nothing failed. ✔</p> : (
+        <ul className="divide-y divide-border text-sm">
+          {jobs.map((j) => (
+            <li key={j.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <div className="min-w-0">
+                <div className="font-medium">{j.type.replace(/_/g, " ")}{j.leadId && <a className="ml-2 text-xs text-brand" href={`/app/leads/${j.leadId}`}>open lead</a>}</div>
+                <div className="truncate text-xs text-muted" title={j.lastError ?? ""}>{new Date(j.updatedAt).toLocaleString()} · {j.attempts} attempts · {j.lastError ?? "—"}</div>
+              </div>
+              <button className="btn-ghost px-2 py-1 text-xs" onClick={async () => { setErr(null); try { await api(`/api/admin/jobs/${j.id}`, "POST"); router.refresh(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } }}>Retry</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** Agency-wide business rules: default agent commission and the phone country code. */
+export function BusinessRules({ agentPct, countryCode }: { agentPct: number; countryCode: string }) {
+  const [pct, setPct] = useState(agentPct);
+  const [cc, setCc] = useState(countryCode);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <section className="card space-y-4 p-5">
+      <h2 className="text-sm font-semibold">Business rules</h2>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div><label className="label">Default agent commission (% of deal value)</label><input type="number" step="0.1" min={0} max={20} className="input" value={pct} onChange={(e) => setPct(Number(e.target.value))} /><p className="mt-1 text-xs text-muted">0 = don&apos;t create agent commissions automatically. Channel-partner commission uses each partner&apos;s own rate.</p></div>
+        <div><label className="label">Phone country code</label><input className="input" inputMode="numeric" maxLength={3} placeholder="auto from timezone" value={cc} onChange={(e) => setCc(e.target.value.replace(/\D/g, ""))} /><p className="mt-1 text-xs text-muted">Used for local numbers without a + prefix (e.g. 91 India, 971 UAE, 1 US).</p></div>
+      </div>
+      <div>
+        <button className="btn-primary" onClick={async () => { setErr(null); try { await api("/api/settings", "PATCH", { settings: { commissions: { agentPct: pct }, channels: { countryCode: cc } } }); setMsg("Saved ✔"); setTimeout(() => setMsg(null), 2000); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } }}>Save</button>
+        {msg && <span className="ml-3 text-sm text-emerald-600">{msg}</span>}
+        <ErrorText error={err} />
+      </div>
+    </section>
+  );
+}

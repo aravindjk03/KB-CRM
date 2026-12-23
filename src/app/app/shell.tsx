@@ -4,14 +4,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  Bell, Building2, CalendarCheck2, CheckSquare, Columns3, Handshake, Inbox, LayoutDashboard, LogOut, Menu, Phone, Settings, Sparkles, Users, Workflow, X,
-} from "lucide-react";
+  Bell, Building2, CalendarCheck2, CheckSquare, Columns3, Handshake, Inbox, LayoutDashboard, LogOut, Menu, Phone, Settings, Sparkles, Users, Workflow, X, Landmark } from "lucide-react";
 import { api } from "@/components/client";
 import { useT } from "@/i18n/client";
 
 const ICONS = {
   dashboard: LayoutDashboard, leads: Users, pipeline: Columns3, properties: Building2, inbox: Inbox, calls: Phone,
-  visits: CalendarCheck2, tasks: CheckSquare, insights: Sparkles, automations: Workflow, partners: Handshake, settings: Settings,
+  visits: CalendarCheck2, deals: Landmark, tasks: CheckSquare, insights: Sparkles, automations: Workflow, partners: Handshake, settings: Settings,
 };
 export type NavItem = { href: string; label: string; icon: keyof typeof ICONS };
 export type NavGroup = { label: string; items: NavItem[] };

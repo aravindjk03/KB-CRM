@@ -1,6 +1,7 @@
+import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { formParams, validTwilioRequest } from "@/lib/providers/twilio";
-import { orgForNumber } from "@/lib/inbound";
+import { routeInbound, sharedNumberOrgIds } from "@/lib/inbound";
 import { normalizePhone } from "@/lib/phone";
 import { createLead } from "@/lib/leads";
 import { enqueue } from "@/lib/jobs";
@@ -16,7 +17,8 @@ const reply = () => new Response(EMPTY, { headers: { "Content-Type": "text/xml" 
 export async function POST(req: Request) {
   const params = await formParams(req);
   const isWa = (params.From || "").startsWith("whatsapp:");
-  const org = await orgForNumber(params.To || "", params.From || "");
+  const route = await routeInbound(params.To || "", params.From || "");
+  const org = route?.org ?? null;
   if (!org || !validTwilioRequest(org, req.headers.get("x-twilio-signature"), appUrl("/api/webhooks/twilio/message"), params)) {
     return new Response("forbidden", { status: 403 });
   }
@@ -24,29 +26,47 @@ export async function POST(req: Request) {
   const text = (params.Body || "").trim();
   if (!from) return reply();
 
+  // Twilio retries webhooks: a MessageSid we've already stored is acknowledged and ignored.
+  if (params.MessageSid && (await db.message.findFirst({ where: { organizationId: org.id, providerId: params.MessageSid }, select: { id: true } }))) return reply();
+
+  // Compliance keywords are handled FIRST, before anything that could fail, and always recorded.
+  const isStop = /^(stop|stopall|unsubscribe|optout|opt out|cancel|end|quit)$/i.test(text);
+  const isStart = /^(start|unstop)$/i.test(text);
+  if (isStop || isStart) {
+    // On the shared platform number the carrier-level opt-out covers every agency sending from it.
+    const orgIds = route?.shared ? await sharedNumberOrgIds() : [org.id];
+    const data = isStop
+      ? { consentWhatsapp: false, consentSms: false, doNotContact: true }
+      : { consentWhatsapp: true, consentSms: true, doNotContact: false };
+    const affected = await db.lead.findMany({ where: { organizationId: { in: orgIds }, phoneNormalized: from }, select: { id: true, organizationId: true } });
+    await db.lead.updateMany({ where: { id: { in: affected.map((l) => l.id) } }, data });
+    for (const l of affected) {
+      await logActivity({ organizationId: l.organizationId, leadId: l.id, type: "system", title: isStop ? "Opted out via STOP keyword" : "Opted back in via START keyword" });
+    }
+    return reply();
+  }
+
   let lead = await db.lead.findFirst({ where: { organizationId: org.id, phoneNormalized: from }, orderBy: { createdAt: "asc" } });
   if (!lead) {
-    lead = (await createLead(org, { name: params.ProfileName || "WhatsApp contact", phone: from, source: isWa ? "whatsapp" : "sms", notes: text }, { skipAutomation: true })).lead;
+    // They messaged us first: replying on the same channel is allowed; other channels stay opted out.
+    lead = (
+      await createLead(org, { name: params.ProfileName || "WhatsApp contact", phone: from, source: isWa ? "whatsapp" : "sms", notes: text }, { skipAutomation: true, consent: isWa ? { whatsapp: true } : { sms: true } })
+    ).lead;
   }
-  const message = await db.message.create({
-    data: { organizationId: org.id, leadId: lead.id, channel: isWa ? "WHATSAPP" : "SMS", direction: "INBOUND", from, body: text || "(media)", status: "received", providerId: params.MessageSid },
-  });
+  let message;
+  try {
+    message = await db.message.create({
+      data: { organizationId: org.id, leadId: lead.id, channel: isWa ? "WHATSAPP" : "SMS", direction: "INBOUND", from, body: text || "(media)", status: "received", providerId: params.MessageSid },
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return reply(); // concurrent retry won
+    throw e;
+  }
   await db.lead.update({ where: { id: lead.id }, data: { heatScore: { increment: 1 } } });
   await emitEvent(org.id, "message.received", { leadId: lead.id, channel: isWa ? "whatsapp" : "sms", body: text });
 
-  // Compliance keywords
-  if (/^(stop|unsubscribe|optout|opt out)$/i.test(text)) {
-    await db.lead.update({ where: { id: lead.id }, data: { consentWhatsapp: false, consentSms: false, doNotContact: true } });
-    await logActivity({ organizationId: org.id, leadId: lead.id, type: "system", title: "Opted out via STOP keyword" });
-    return reply();
-  }
-  if (/^(start|unstop)$/i.test(text)) {
-    await db.lead.update({ where: { id: lead.id }, data: { consentWhatsapp: true, consentSms: true, doNotContact: false } });
-    return reply();
-  }
   // Offline intent model (A1) + requirement extraction (A2): no tokens, sub-millisecond
   if (text && !/^[1-5]$/.test(text)) await onInboundMessage(org, lead, message);
-
   // Visit feedback reply (a single 1-5 digit after a recent visit)
   if (/^[1-5]$/.test(text)) {
     const visit = await db.siteVisit.findFirst({ where: { leadId: lead.id, scheduledAt: { lte: new Date() }, rating: null }, orderBy: { scheduledAt: "desc" } });

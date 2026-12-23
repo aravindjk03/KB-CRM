@@ -3,7 +3,8 @@ import { route, body, json, HttpError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { isManager, leadScope } from "@/lib/auth";
 import { changeStage, publicLead, rescore } from "@/lib/leads";
-import { normalizePhone } from "@/lib/phone";
+import { countryCodeFor, normalizePhone } from "@/lib/phone";
+import { audit } from "@/lib/audit";
 import { logActivity } from "@/lib/activity";
 import { emitEvent } from "@/lib/webhooks";
 
@@ -51,6 +52,11 @@ export const PATCH = route("user", async (req, user, ctx: Ctx) => {
   const lead = await getLead((await ctx.params).id, user);
   const { stage, lostReason, dealValue, nextFollowUpAt, ...rest } = await body(req, patch);
   if (rest.assignedToId !== undefined && !isManager(user)) throw new HttpError(403, "Only managers can reassign leads");
+  // Consent is a legal record: agents may withdraw it (honour a request), only managers may grant it back.
+  const CONSENT = ["doNotContact", "consentCall", "consentWhatsapp", "consentSms", "consentEmail"] as const;
+  const consentChanges = CONSENT.filter((k) => rest[k] !== undefined && rest[k] !== lead[k]);
+  const grants = consentChanges.filter((k) => (k === "doNotContact" ? rest[k] === false : rest[k] === true));
+  if (grants.length && !isManager(user)) throw new HttpError(403, "Only managers can re-enable contact for a lead who opted out");
   if (rest.assignedToId) {
     const agent = await db.user.findFirst({ where: { id: rest.assignedToId, organizationId: user.organizationId } });
     if (!agent) throw new HttpError(400, "Unknown agent");
@@ -61,11 +67,15 @@ export const PATCH = route("user", async (req, user, ctx: Ctx) => {
     data: {
       ...rest,
       email: rest.email === "" ? null : rest.email,
-      ...(rest.phone !== undefined ? { phoneNormalized: normalizePhone(rest.phone) } : {}),
+      ...(rest.phone !== undefined ? { phoneNormalized: normalizePhone(rest.phone, countryCodeFor(user.organization)) } : {}),
       ...(nextFollowUpAt !== undefined ? { nextFollowUpAt: nextFollowUpAt ? new Date(nextFollowUpAt) : null } : {}),
       ...(dealValue !== undefined ? { dealValue } : {}),
     },
   });
+  if (consentChanges.length) {
+    await audit(user.organizationId, { type: "user", id: user.id, label: user.email }, "lead.consent_changed", { type: "lead", id: lead.id }, Object.fromEntries(consentChanges.map((k) => [k, { from: lead[k], to: rest[k] }])));
+    await logActivity({ organizationId: user.organizationId, leadId: lead.id, userId: user.id, type: "system", title: "Contact preferences changed", body: consentChanges.map((k) => `${k}: ${lead[k]} → ${rest[k]}`).join("\n") });
+  }
   if (stage) await changeStage(user.organization, lead.id, stage, user.id, { lostReason, dealValue });
   await rescore(lead.id);
   const updated = await db.lead.findUniqueOrThrow({ where: { id: lead.id } });

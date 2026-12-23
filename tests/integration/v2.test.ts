@@ -127,6 +127,23 @@ describe("single sign-on (OIDC)", () => {
     expect(await db.user.count({ where: { email: `meena@${dB}` } })).toBe(0);
   });
 
+  it("S1: one agency's IdP can't sign in as (or link to) a user of another agency", async () => {
+    const A = await newAgency();
+    const B = await newAgency();
+    const dA = `kb${Date.now()}va.example.com`;
+    await setupSso(A.c, dA);
+    // the victim: an existing user of agency A
+    const victim = `boss@${dA}`;
+    expect((await A.c.req("/api/team", { body: { name: "Boss A", email: victim, role: "ADMIN", password: "password123" } })).status).toBe(201);
+    // agency B's admin controls B's IdP and makes it assert A's email
+    await setupSso(B.c, `kb${Date.now()}vb.example.com`);
+    const r = await ssoLogin(B.slug, { sub: `attacker-${Date.now()}`, email: victim, name: "Attacker" });
+    expect(r.session).toBe("");
+    expect(r.location).toContain("different%20workspace");
+    const u = await db.user.findUniqueOrThrow({ where: { email: victim }, include: { identities: true } });
+    expect(u.identities).toHaveLength(0);
+  });
+
   it("rejects emails outside the company domain, bad nonces and tampered tokens", async () => {
     const { c, slug } = await newAgency();
     const domain = `kb${Date.now()}x.example.com`;
@@ -283,7 +300,8 @@ describe("customer data rights", () => {
     const lost = (await c.req("/api/leads", { body: { name: "Old Lost", phone: P("9840000006") } })).json.lead;
     await c.req(`/api/leads/${lost.id}`, { method: "PATCH", body: { stage: "CLOSED_LOST", lostReason: "price" } });
     const spam = await db.lead.create({ data: { organizationId: org.id, name: "spam", isSpam: true, createdAt: new Date(Date.now() - 40 * 86400_000) } });
-    await db.$executeRaw`UPDATE "Lead" SET "updatedAt" = now() - interval '800 days' WHERE id = ${lost.id}`;
+    // closed 800 days ago (retention is anchored to the close date, not the last background update)
+    await db.$executeRaw`UPDATE "Lead" SET "updatedAt" = now() - interval '800 days', "closedAt" = now() - interval '800 days' WHERE id = ${lost.id}`;
     const r = await applyRetention(org);
     expect(r.anonymized).toBe(1);
     expect(r.spamDeleted).toBe(1);
@@ -320,21 +338,27 @@ describe("offline smart automations", () => {
 
   it("A1: 'not interested' pauses follow-ups", async () => {
     const { c, slug } = await newAgency();
+    const org = await db.organization.findUniqueOrThrow({ where: { slug } });
     const phone = P("9850000002");
-    const lead = (await c.req("/api/leads", { body: { name: "Not Keen", phone } })).json.lead;
-    await processDueJobs(50);
+    // consented lead, so the follow-ups really exist before the message arrives
+    const lead = (await c.req("/api/leads", { body: { name: "Not Keen", phone, consent: true } })).json.lead;
+    await db.job.updateMany({ where: { organizationId: org.id, type: "enroll_sequences", status: "PENDING" }, data: { runAt: new Date(Date.now() - 1000) } });
+    await processDueJobs(50, { organizationId: org.id });
     await db.job.updateMany({ where: { payload: { path: ["leadId"], equals: lead.id }, type: "ai_call" }, data: { runAt: new Date(Date.now() + 3600_000) } });
+    expect(await db.job.count({ where: { payload: { path: ["leadId"], equals: lead.id }, type: "ai_call", status: "PENDING" } })).toBeGreaterThan(0);
+    expect(await db.sequenceEnrollment.count({ where: { leadId: lead.id, status: "active" } })).toBeGreaterThan(0);
     await inbound(slug, phone, "sorry, already bought a flat elsewhere, not interested");
     expect(await db.job.count({ where: { payload: { path: ["leadId"], equals: lead.id }, type: "ai_call", status: "PENDING" } })).toBe(0);
     expect(await db.sequenceEnrollment.count({ where: { leadId: lead.id, status: "active" } })).toBe(0);
   });
 
   it("A6: finds a duplicate entered with a different number, and merges it", async () => {
-    const { c } = await newAgency();
+    const { c, slug } = await newAgency();
+    const orgId = (await db.organization.findUniqueOrThrow({ where: { slug } })).id;
     const a = (await c.req("/api/leads", { body: { name: "Rahul Verma", phone: P("9860000001"), locations: ["Adyar"] } })).json.lead;
     const b = (await c.req("/api/leads", { body: { name: "Rahul V.", phone: P("9860000002"), locations: ["Adyar"] } })).json.lead;
-    await db.job.updateMany({ where: { type: "ml_new_lead", status: "PENDING" }, data: { runAt: new Date(Date.now() - 1000) } });
-    for (let i = 0; i < 3; i++) await processDueJobs(50);
+    await db.job.updateMany({ where: { organizationId: orgId, type: "ml_new_lead", status: "PENDING" }, data: { runAt: new Date(Date.now() - 1000) } });
+    for (let i = 0; i < 3; i++) await processDueJobs(50, { organizationId: orgId });
     const s = await db.duplicateSuggestion.findFirstOrThrow({ where: { OR: [{ leadAId: a.id, leadBId: b.id }, { leadAId: b.id, leadBId: a.id }] } });
     await c.req(`/api/leads/${b.id}/notes`, { body: { text: "note on the duplicate" } });
     expect((await c.req(`/api/duplicates/${s.id}`, { body: { action: "merge", keep: a.id } })).status).toBe(200);

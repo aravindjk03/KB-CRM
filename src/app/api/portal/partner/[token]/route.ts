@@ -12,8 +12,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const input = await body(req, leadInput);
     const res = await createLead(partner.organization, { ...input, source: "partner" }, { partnerId: partner.id });
     if (res.duplicate) {
-      const owned = res.lead.partnerId === partner.id;
-      return json({ ok: true, duplicate: true, message: owned ? "Already registered under you." : "This client is already registered with the agency, so it can't be claimed." });
+      // Only tell partners about leads that are theirs: otherwise the portal becomes a way to
+      // check, number by number, who is already an agency client.
+      if (res.lead.partnerId === partner.id) return json({ ok: true, duplicate: true, message: "Already registered under you." });
+      return json({ ok: true, duplicate: false, message: "Lead received. The agency will confirm ownership." }, 201);
     }
     await db.lead.update({ where: { id: res.lead.id }, data: { partnerId: partner.id } });
     return json({ ok: true, duplicate: false, message: "Lead registered under your name." }, 201);

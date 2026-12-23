@@ -1,7 +1,7 @@
 import { db } from "./db";
 import { hmac } from "./crypto";
 import { enqueue } from "./jobs";
-import { assertPublicHttpsUrl } from "./net";
+import { pinnedPost } from "./net";
 
 export type WebhookEvent =
   | "lead.created"
@@ -21,22 +21,15 @@ export async function emitEvent(organizationId: string, event: WebhookEvent, dat
   }
 }
 
-export async function deliverWebhook(payload: { endpointId: string; event: string; data: unknown; at: string }) {
-  const ep = await db.webhookEndpoint.findUnique({ where: { id: payload.endpointId } });
+export async function deliverWebhook(payload: { endpointId: string; event: string; data: unknown; at: string }, orgId?: string) {
+  const ep = await db.webhookEndpoint.findFirst({ where: { id: payload.endpointId, ...(orgId ? { organizationId: orgId } : {}) } });
   if (!ep || !ep.active) return;
-  // Re-check at delivery time: DNS may have been changed to point at an internal address (DNS rebinding).
-  await assertPublicHttpsUrl(ep.url);
+  // Re-checked at delivery time and pinned to the vetted IP (DNS rebinding can't redirect it inward).
   const body = JSON.stringify({ event: payload.event, data: payload.data, sentAt: payload.at });
-  const res = await fetch(ep.url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-PropPulse-Event": payload.event,
-      "X-PropPulse-Signature": `sha256=${hmac(ep.secret, body)}`,
-    },
+  const res = await pinnedPost(
+    ep.url,
+    { "Content-Type": "application/json", "X-PropPulse-Event": payload.event, "X-PropPulse-Signature": `sha256=${hmac(ep.secret, body)}` },
     body,
-    redirect: "manual",
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!res.ok) throw new Error(`Webhook ${ep.url} responded ${res.status}`);
+  );
+  if (res.status < 200 || res.status >= 300) throw new Error(`Webhook ${new URL(ep.url).host} responded ${res.status}`);
 }

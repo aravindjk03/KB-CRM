@@ -1,3 +1,4 @@
+import { randomInt } from "crypto";
 /**
  * Data-subject rights (India DPDP Act 2023 / EU GDPR):
  *  - export: everything we hold about a customer, as PDF or CSV
@@ -14,7 +15,7 @@ import { db } from "./db";
 import { audit, type Actor } from "./audit";
 import { getSettings } from "./settings";
 import { sha256 } from "./crypto";
-import { normalizePhone } from "./phone";
+import { countryCodeFor, normalizePhone } from "./phone";
 
 // ---------------------------------------------------------------- export
 
@@ -28,6 +29,8 @@ export async function collectLeadData(organizationId: string, leadId: string) {
       visits: { orderBy: { scheduledAt: "asc" }, include: { property: { select: { title: true, locality: true, city: true } } } },
       interests: { include: { property: { select: { title: true, locality: true, city: true, price: true } } } },
       tasks: true,
+      deals: { orderBy: { createdAt: "asc" }, include: { payments: { orderBy: { createdAt: "asc" } }, property: { select: { title: true } } } },
+      documents: { orderBy: { createdAt: "asc" }, select: { filename: true, kind: true, size: true, createdAt: true } },
       assignedTo: { select: { name: true } },
       organization: { select: { name: true } },
     },
@@ -61,6 +64,16 @@ export async function collectLeadData(organizationId: string, leadId: string) {
     visits: lead.visits.map((v) => ({ at: v.scheduledAt.toISOString(), status: v.status, property: v.property ? `${v.property.title}, ${v.property.locality}` : null, rating: v.rating, feedback: v.feedback })),
     propertiesShared: lead.interests.map((i) => ({ property: `${i.property.title}, ${i.property.locality}`, status: i.status })),
     activity: lead.activities.map((a) => ({ at: a.createdAt.toISOString(), event: a.title, detail: a.body })),
+    deals: lead.deals.map((d) => ({
+      at: d.createdAt.toISOString(),
+      title: d.title,
+      property: d.property?.title ?? null,
+      stage: d.stage,
+      value: d.value,
+      payments: d.payments.map((p) => ({ label: p.label, amount: p.amount, dueDate: p.dueDate?.toISOString().slice(0, 10) ?? null, paidAt: p.paidAt?.toISOString().slice(0, 10) ?? null, reference: p.reference })),
+    })),
+    // the files themselves are available from the agency on request; the export lists what is held
+    documents: lead.documents.map((f) => ({ at: f.createdAt.toISOString(), filename: f.filename, kind: f.kind, sizeKb: Math.ceil(f.size / 1024) })),
   };
 }
 
@@ -81,6 +94,11 @@ export function toCsv(d: LeadExport): string {
   for (const v of d.visits) rows.push(["site_visit", v.at, v.status, v.property, v.feedback]);
   for (const p of d.propertiesShared) rows.push(["property_shared", "", p.status, p.property, ""]);
   for (const a of d.activity) rows.push(["activity", a.at, a.event, a.detail, ""]);
+  for (const x of d.deals) {
+    rows.push(["deal", x.at, x.stage, x.title, x.value]);
+    for (const p of x.payments) rows.push(["deal_payment", p.paidAt ?? p.dueDate ?? "", p.paidAt ? "received" : "due", p.label, p.amount]);
+  }
+  for (const f of d.documents) rows.push(["document", f.at, f.kind, f.filename, `${f.sizeKb} KB`]);
   return "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n"); // BOM so Excel reads Hindi/Tamil correctly
 }
 
@@ -140,6 +158,13 @@ export async function toPdf(d: LeadExport): Promise<Buffer> {
   for (const v of d.visits) write(`${v.at.slice(0, 16).replace("T", " ")} · ${v.status} · ${v.property ?? "consultation"}${v.rating ? ` · rated ${v.rating}/5` : ""}${v.feedback ? ` — ${v.feedback}` : ""}`);
   heading(`Properties shared (${d.propertiesShared.length})`);
   for (const p of d.propertiesShared) write(`${p.property} (${p.status})`);
+  heading(`Deals (${d.deals.length})`);
+  for (const x of d.deals) {
+    write(`${x.at.slice(0, 10)} · ${x.title}${x.property ? ` (${x.property})` : ""} · ${x.stage} · ${x.value}`);
+    for (const p of x.payments) write(`    ${p.label}: ${p.amount} · ${p.paidAt ? `received ${p.paidAt}` : `due ${p.dueDate ?? "—"}`}${p.reference ? ` · ref ${p.reference}` : ""}`, 9);
+  }
+  heading(`Documents held (${d.documents.length})`);
+  for (const f of d.documents) write(`${f.at.slice(0, 10)} · ${f.kind} · ${f.filename} (${f.sizeKb} KB)`, 9);
   heading(`Activity history (${d.activity.length})`);
   for (const a of d.activity) write(`${a.at.slice(0, 16).replace("T", " ")} · ${a.event}${a.detail ? ` — ${a.detail}` : ""}`, 9);
   doc.end();
@@ -157,11 +182,12 @@ export async function exportLead(org: Organization, leadId: string, format: "pdf
 
 // ---------------------------------------------------------------- delete / anonymise
 
-export function legalHoldUntil(org: Pick<Organization, "settings">, lead: Pick<Lead, "stage" | "updatedAt" | "legalHoldUntil">): Date | null {
+export function legalHoldUntil(org: Pick<Organization, "settings">, lead: Pick<Lead, "stage" | "updatedAt" | "legalHoldUntil" | "closedAt">): Date | null {
   if (lead.legalHoldUntil) return lead.legalHoldUntil;
   if (lead.stage !== "BOOKED" && lead.stage !== "CLOSED_WON") return null;
+  // anchored to the close date; a background update (rescore, message) must not push the hold forward
   const years = getSettings(org).retention.legalHoldYears;
-  const d = new Date(lead.updatedAt);
+  const d = new Date(lead.closedAt ?? lead.updatedAt);
   d.setFullYear(d.getFullYear() + years);
   return d;
 }
@@ -188,6 +214,10 @@ export async function anonymizeLead(organizationId: string, leadId: string, acto
     db.activity.updateMany({ where: { leadId: lead.id }, data: { body: null, meta: undefined } }),
     db.siteVisit.updateMany({ where: { leadId: lead.id }, data: { feedback: null, checkInLat: null, checkInLng: null } }),
     db.trackingLink.deleteMany({ where: { leadId: lead.id } }),
+    // KYC copies, agreements and receipts are personal data: the files go, the deal figures stay for reporting
+    db.document.deleteMany({ where: { organizationId, OR: [{ leadId: lead.id }, { deal: { leadId: lead.id } }] } }),
+    db.deal.updateMany({ where: { organizationId, leadId: lead.id }, data: { notes: null, cancelReason: null } }),
+    db.dealPayment.updateMany({ where: { deal: { organizationId, leadId: lead.id } }, data: { reference: null } }),
     db.sequenceEnrollment.updateMany({ where: { leadId: lead.id }, data: { status: "stopped" } }),
     db.job.updateMany({ where: { organizationId, status: "PENDING", payload: { path: ["leadId"], equals: lead.id } }, data: { status: "CANCELLED" } }),
     db.duplicateSuggestion.deleteMany({ where: { OR: [{ leadAId: lead.id }, { leadBId: lead.id }] } }),
@@ -215,13 +245,13 @@ export async function requestDeletion(org: Organization, leadId: string, actor: 
 // ---------------------------------------------------------------- self-service verification
 
 export function otpCode() {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(randomInt(100000, 1000000)); // CSPRNG, not Math.random
 }
 
 /** Finds the customer's record by phone or email (most recent first). */
 export async function findLeadByContact(organizationId: string, contact: string) {
   const c = contact.trim();
-  const phone = c.includes("@") ? null : normalizePhone(c);
+  const phone = c.includes("@") ? null : normalizePhone(c, countryCodeFor((await db.organization.findUnique({ where: { id: organizationId }, select: { timezone: true, settings: true } })) ?? {}));
   const email = c.includes("@") ? c.toLowerCase() : null;
   if (!phone && !email) return null;
   return db.lead.findFirst({ where: { organizationId, anonymizedAt: null, ...(phone ? { phoneNormalized: phone } : { email: email! }) }, orderBy: { createdAt: "desc" } });
@@ -237,7 +267,7 @@ export async function applyRetention(org: Organization) {
   const result = { anonymized: 0, spamDeleted: 0, recordingsCleared: 0, messagesRedacted: 0, holdsReleased: 0 };
 
   if (r.lostLeadAnonymizeDays > 0) {
-    const old = await db.lead.findMany({ where: { organizationId: org.id, stage: "CLOSED_LOST", anonymizedAt: null, updatedAt: { lt: days(r.lostLeadAnonymizeDays) } }, select: { id: true }, take: 2000 });
+    const old = await db.lead.findMany({ where: { organizationId: org.id, stage: "CLOSED_LOST", anonymizedAt: null, OR: [{ closedAt: { lt: days(r.lostLeadAnonymizeDays) } }, { closedAt: null, updatedAt: { lt: days(r.lostLeadAnonymizeDays) } }] }, select: { id: true }, take: 2000 });
     for (const l of old) if (await anonymizeLead(org.id, l.id, actor, `lost lead inactive > ${r.lostLeadAnonymizeDays} days`)) result.anonymized++;
   }
   if (r.spamDeleteDays > 0) {
@@ -245,7 +275,7 @@ export async function applyRetention(org: Organization) {
     result.spamDeleted = del.count;
   }
   if (r.callRecordingDays > 0) {
-    const c = await db.call.updateMany({ where: { organizationId: org.id, createdAt: { lt: days(r.callRecordingDays) }, OR: [{ recordingUrl: { not: null } }, { summary: { not: null } }] }, data: { recordingUrl: null, transcript: [], summary: null } });
+    const c = await db.call.updateMany({ where: { organizationId: org.id, createdAt: { lt: days(r.callRecordingDays) }, OR: [{ recordingUrl: { not: null } }, { summary: { not: null } }], AND: [{ OR: [{ leadId: null }, { lead: { OR: [{ legalHoldUntil: null }, { legalHoldUntil: { lt: new Date() } }] } }] }] }, data: { recordingUrl: null, transcript: [], summary: null } });
     result.recordingsCleared = c.count;
   }
   if (r.messageDays > 0) {

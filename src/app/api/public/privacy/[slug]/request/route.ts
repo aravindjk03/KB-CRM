@@ -4,7 +4,8 @@ import { body, errorResponse, json, HttpError } from "@/lib/api";
 import { findLeadByContact, otpCode } from "@/lib/privacy";
 import { clientIp, rateLimit } from "@/lib/ratelimit";
 import { sha256 } from "@/lib/crypto";
-import { sendToLead } from "@/lib/messaging";
+import { sendSms, sendWhatsapp } from "@/lib/providers/twilio";
+import { countryCodeFor, normalizePhone } from "@/lib/phone";
 import { sendEmail } from "@/lib/providers/email";
 import { audit } from "@/lib/audit";
 
@@ -17,9 +18,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
     const ip = clientIp(req);
     await rateLimit(`privacy-req:${ip}`, 5, 3600);
     const { contact, type } = await body(req, z.object({ contact: z.string().trim().min(5).max(200), type: z.enum(["export", "delete"]) }));
-    await rateLimit(`privacy-contact:${contact.toLowerCase()}`, 3, 3600);
     const org = await db.organization.findUnique({ where: { slug: (await ctx.params).slug } });
     if (!org) throw new HttpError(404, "Unknown agency");
+    // Normalise before limiting, so "+91 98…", "098…" and "9198…" share one bucket.
+    const contactKey = contact.includes("@") ? contact.toLowerCase() : normalizePhone(contact, countryCodeFor(org)) ?? contact;
+    await rateLimit(`privacy-contact:${org.id}:${contactKey}`, 3, 3600);
     const lead = await findLeadByContact(org.id, contact);
     const code = otpCode();
     const reqRow = await db.dataRequest.create({
@@ -28,14 +31,27 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
     if (lead) {
       const text = `${org.name}: your verification code is ${code}. It expires in 10 minutes. If you didn't request this, ignore this message.`;
       const viaPhone = !contact.includes("@");
-      // Delivery is best-effort; the code is never returned in the response
-      if (viaPhone) {
-        const r = await sendToLead(org, { ...lead, consentWhatsapp: true, consentSms: true, doNotContact: false }, "WHATSAPP", text);
-        if (!r.ok) await sendToLead(org, { ...lead, consentSms: true, doNotContact: false }, "SMS", text);
+      // Sent straight through the provider: one-time codes are never stored in the message log and
+      // never queued for a delayed retry (a code that arrives after it expires is useless).
+      let delivered: string | null = null;
+      const errors: string[] = [];
+      const attempt = async (channel: string, fn: () => Promise<unknown>) => {
+        if (delivered) return;
+        try {
+          await fn();
+          delivered = channel;
+        } catch (e) {
+          errors.push(`${channel}: ${e instanceof Error ? e.message : String(e)}`.slice(0, 200));
+        }
+      };
+      if (viaPhone && lead.phoneNormalized) {
+        await attempt("whatsapp", () => sendWhatsapp(org, lead.phoneNormalized!, text));
+        await attempt("sms", () => sendSms(org, lead.phoneNormalized!, text));
       } else if (lead.email) {
-        await sendEmail(org, lead.email, `${org.name} — verification code`, text).catch(() => {});
+        await attempt("email", () => sendEmail(org, lead.email!, `${org.name} — verification code`, text));
       }
-      await audit(org.id, { type: "customer", id: lead.id }, "privacy.otp_sent", { type: "lead", id: lead.id }, { requestId: reqRow.id, type }, ip);
+      if (!delivered) console.warn(`[privacy] verification code for org ${org.id} request ${reqRow.id} could not be delivered: ${errors.join("; ")}`);
+      await audit(org.id, { type: "customer", id: lead.id }, "privacy.otp_sent", { type: "lead", id: lead.id }, { requestId: reqRow.id, type, delivered, ...(errors.length ? { errors } : {}) }, ip);
     }
     return json({ requestId: reqRow.id, message: "If we hold data for this contact, a 6-digit code has been sent to it." });
   } catch (e) {

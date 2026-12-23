@@ -10,6 +10,7 @@ Every lead is called within 60 seconds, followed up on WhatsApp automatically, s
 | **Speed-to-lead** | Instant WhatsApp/SMS/email welcome → **AI voice call** after N seconds → hot-lead live transfer → retries on a schedule → nurture sequences. All of it respects consent and quiet hours |
 | **AI (Claude)** | Voice agent (qualifies needs and books visits), 24×7 WhatsApp assistant grounded in live inventory, post-call summary/sentiment/objections, AI lead scoring, daily briefing per agent, voice-note → CRM updates, listing writer, negotiation assistant, "ask your data" analytics, personalised follow-ups |
 | **Out-of-the-box ideas** | Buying-intent alerts from tracked links, dead-lead revival on new listings and price drops, GPS-verified site-visit check-in, visit feedback loop, owner/landlord live portal, broker portal with timestamped ownership and commissions, referral engine, home-anniversary triggers, EMI/loan eligibility on listings, leaderboard |
+| **Deals & money** | Deals per lead (sale/rent/lease) from negotiation → token → agreement → registration → closed, payment milestones with receipt/UTR numbers and overdue reminders, agent and channel-partner commissions with approve → paid payouts, KYC/agreement/receipt document vault, private calendar feed of site visits for Google/Outlook/Apple Calendar |
 | **Core CRM** | Leads, kanban pipeline, properties, duplicate merging, spam filter, auto-assignment by area/language/round-robin, tasks, inbox, calls with recordings and transcripts, site visits, roles (Owner/Admin/Manager/Agent/Telecaller), notifications |
 | **Product** | Multi-tenant SaaS, 14-day trial, Stripe plans and limits, per-tenant encrypted API keys (bring your own Twilio/AI), API keys, signed outgoing webhooks, branding |
 
@@ -36,6 +37,20 @@ Every lead is called within 60 seconds, followed up on WhatsApp automatically, s
 
   They retrain nightly; switch them on or off in **Automations**.
 - **Uptime:** two app copies behind Caddy, rolling deploys, health checks, daily backups. See [PERFORMANCE.md](PERFORMANCE.md).
+
+## Deals, payments, documents & calendar (23 Dec 2026)
+
+- **Deals** live on the lead page and on **Deals** in the sidebar, laid out as a board by stage. Opening a deal with a token amount creates a token + balance payment plan. Moving the deal also moves the lead: token, agreement and registration mark it *Booked*, and closing marks it *Won*.
+- **Payments:** tick a milestone as received and record the receipt, cheque or UTR number. Owners get a reminder 3 days before each due date and again once it is overdue.
+- **Commissions:** set a default agent percentage in **Settings → Security & privacy → Business rules**. Leads from a channel partner also get that partner's own rate. Commissions start *pending*, become *approved* when the deal closes, and a manager then marks them *paid*. A cancelled deal voids them.
+- **Documents:** PDF, JPG, PNG, WEBP or DOCX files up to 5 MB, attached to a lead or deal.
+  - Each file's real type is checked from its contents.
+  - Files always download; they never open inside the app.
+  - Every upload and download is audited.
+  - Files are deleted when the customer's data is erased, and they appear in the customer's data export.
+  - Each agency's storage is capped by `DOCUMENT_QUOTA_MB`.
+- **Calendar:** on **Deals**, choose "Add visits to my calendar" to get a private iCalendar link. Making a new link stops the old one working.
+- **Consent is opt-in:** leads are contacted automatically only if they agreed to it. That means a ticked box on the form, a consent column in a CSV import, or the customer messaging you first. A STOP reply is honoured on every channel.
 
 ## Testing & audit
 

@@ -9,7 +9,8 @@ import { matchScore } from "@/lib/matching";
 import { CopyField } from "@/components/client";
 import { getT } from "@/i18n/server";
 import { LOCALE } from "@/i18n";
-import { Bot, CalendarCheck2, Clock, Gift, Home, ListTodo, Phone, TrendingUp, UserRound } from "lucide-react";
+import { Bot, CalendarCheck2, Clock, FileText, Gift, Home, Landmark, ListTodo, Phone, TrendingUp, UserRound } from "lucide-react";
+import { DealList, Documents, NewDeal, type DealView } from "./deals-client";
 import { LeadActions, LeadEditor, NoteBox, ShareProperty } from "./lead-client";
 import { Duplicates, Messages, PrivacyActions, WinChance } from "./lead-extras";
 import { isAdmin } from "@/lib/auth";
@@ -54,6 +55,22 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
     db.property.findMany({ where: { organizationId: org.id, status: "AVAILABLE" }, take: 300 }),
     db.trackingLink.aggregate({ where: { leadId: lead.id }, _sum: { opens: true } }),
   ]);
+  const [deals, docs] = await Promise.all([
+    db.deal.findMany({
+      where: { leadId: lead.id, organizationId: org.id },
+      include: { property: { select: { id: true, title: true } }, owner: { select: { name: true } }, payments: { orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }] }, commissions: { include: { user: { select: { name: true } }, partner: { select: { name: true } } } } },
+      orderBy: { createdAt: "desc" },
+    }),
+    db.document.findMany({ where: { leadId: lead.id, organizationId: org.id }, select: { id: true, filename: true, kind: true, size: true, createdAt: true, uploadedById: true, uploadedBy: { select: { name: true } } }, orderBy: { createdAt: "desc" }, take: 100 }),
+  ]);
+  const dealViews: DealView[] = deals.map((d) => ({
+    id: d.id, title: d.title, kind: d.kind, stage: d.stage, value: d.value, bookingAmount: d.bookingAmount,
+    expectedCloseDate: d.expectedCloseDate?.toISOString() ?? null, property: d.property, owner: d.owner,
+    payments: d.payments.map((p) => ({ id: p.id, label: p.label, amount: p.amount, dueDate: p.dueDate?.toISOString() ?? null, paidAt: p.paidAt?.toISOString() ?? null, reference: p.reference })),
+    // agents only see their own commission line
+    commissions: d.commissions.filter((c) => isManager(user) || c.userId === user.id).map((c) => ({ id: c.id, pct: c.pct, amount: c.amount, status: c.status, who: c.user?.name ?? c.partner?.name ?? "—" })),
+  }));
+  const docViews = docs.map((d) => ({ id: d.id, filename: d.filename, kind: d.kind, size: d.size, createdAt: d.createdAt.toISOString(), uploadedBy: d.uploadedBy?.name ?? null, canDelete: isManager(user) || d.uploadedById === user.id }));
   const suggestions = properties
     .map((p) => ({ p, s: matchScore(lead, p) }))
     .filter((x) => x.s >= 50 && !lead.interests.some((i) => i.propertyId === x.p.id))
@@ -159,6 +176,12 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
                 </ul>
               </>
             )}
+          </Card>
+          <Card icon={Landmark} title={t("deals.title.section")} actions={!lead.anonymizedAt ? <NewDeal leadId={lead.id} properties={properties.map((p) => ({ id: p.id, title: p.title, price: p.price }))} /> : undefined}>
+            <DealList deals={dealViews} currency={org.currency} canManage={isManager(user)} />
+          </Card>
+          <Card icon={FileText} title={t("docs.title")}>
+            {lead.anonymizedAt ? <p className="text-sm text-muted">—</p> : <Documents leadId={lead.id} docs={docViews} />}
           </Card>
           <Card icon={CalendarCheck2} title={t("lead.visits")}>
             {lead.visits.length === 0 ? <p className="text-sm text-muted">{t("lead.noVisits")}</p> : (

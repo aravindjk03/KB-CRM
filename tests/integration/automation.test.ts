@@ -8,7 +8,8 @@ import { Client, P, newAgency } from "./helpers";
 
 async function runAllDue(orgId: string) {
   await db.job.updateMany({ where: { organizationId: orgId, status: "PENDING", type: { in: ["welcome", "match_lead", "enroll_sequences", "missed_call_message"] } }, data: { runAt: new Date(Date.now() - 1000) } });
-  for (let i = 0; i < 5; i++) if ((await processDueJobs(50)) === 0) break;
+  // scoped to this test's agency: the shared test DB holds other runs' jobs
+  for (let i = 0; i < 5; i++) if ((await processDueJobs(50, { organizationId: orgId })) === 0) break;
 }
 
 describe("speed-to-lead automation", () => {
@@ -38,14 +39,29 @@ describe("speed-to-lead automation", () => {
     expect(await db.sequenceEnrollment.count({ where: { lead: { organizationId: org.id } } })).toBeGreaterThan(0);
   });
 
-  it("never contacts spam or opted-out leads", async () => {
+  it("never contacts spam or opted-out leads (while a consented control lead is contacted)", async () => {
     const { c, slug } = await newAgency();
     const org = await db.organization.findUniqueOrThrow({ where: { slug } });
-    const lead = (await c.req("/api/leads", { body: { name: "Opted Out", phone: P("9840077777") } })).json.lead;
-    await c.req(`/api/leads/${lead.id}`, { method: "PATCH", body: { doNotContact: true } });
+    const control = (await c.req("/api/leads", { body: { name: "Control Lead", phone: P("9840077776"), consent: true } })).json.lead;
+    const opted = (await c.req("/api/leads", { body: { name: "Opted Out", phone: P("9840077777"), consent: true } })).json.lead;
+    await c.req(`/api/leads/${opted.id}`, { method: "PATCH", body: { doNotContact: true } });
+    const spam = (await c.req("/api/leads", { body: { name: "test test", phone: P("9840077778"), email: "x@mailinator.com", consent: true } })).json;
+    expect(spam.spam).toBeTruthy();
     await runAllDue(org.id);
-    expect(await db.message.count({ where: { leadId: lead.id, status: { not: "not_configured" } } })).toBe(0);
+    // the guard is what stops them: the control lead did get a (provider-less) welcome attempt
+    expect(await db.message.count({ where: { leadId: control.id, direction: "OUTBOUND" } })).toBeGreaterThan(0);
+    expect(await db.message.count({ where: { leadId: opted.id } })).toBe(0);
+    expect(await db.message.count({ where: { leadId: spam.lead.id } })).toBe(0);
+  });
+
+  it("leads without explicit consent are never auto-contacted (opt-in only)", async () => {
+    const { c, slug } = await newAgency();
+    const org = await db.organization.findUniqueOrThrow({ where: { slug } });
+    const lead = (await c.req("/api/leads", { body: { name: "No Consent", phone: P("9840077779") } })).json.lead;
+    expect(lead.consentWhatsapp).toBe(false);
+    await runAllDue(org.id);
     expect(await db.message.count({ where: { leadId: lead.id } })).toBe(0);
+    expect(await db.job.count({ where: { organizationId: org.id, type: "ai_call", payload: { path: ["leadId"], equals: lead.id } } })).toBe(0);
   });
 });
 

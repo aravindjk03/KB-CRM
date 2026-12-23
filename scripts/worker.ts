@@ -3,6 +3,7 @@ import { processDueJobs, scheduleDailyJobs } from "../src/lib/jobs";
 
 let lastDaily = "";
 let stopping = false;
+process.on("unhandledRejection", (e) => console.error("[worker] unhandled rejection", e));
 process.on("SIGTERM", () => (stopping = true));
 process.on("SIGINT", () => (stopping = true));
 

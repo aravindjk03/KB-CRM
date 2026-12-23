@@ -35,13 +35,20 @@ export async function placeAiCall(org: Organization, lead: Lead, attempt = 1) {
   const call = await db.call.create({
     data: { organizationId: org.id, leadId: lead.id, direction: "OUTBOUND", mode: "ai", attempt, status: "initiating" },
   });
+  let sid: string;
   try {
-    const sid = await startCall(org, lead.phoneNormalized, urls(call.id));
+    sid = await startCall(org, lead.phoneNormalized, urls(call.id));
+  } catch (e) {
+    // Only a failure to *place* the call is retried by the job queue.
+    await db.call.update({ where: { id: call.id }, data: { status: "failed", outcome: "error", summary: String(e).slice(0, 500) } });
+    throw e;
+  }
+  // The phone is ringing now: nothing below may throw back into the job, or a retry would dial them twice.
+  try {
     await db.call.update({ where: { id: call.id }, data: { providerSid: sid, status: "queued" } });
     await logActivity({ organizationId: org.id, leadId: lead.id, type: "call", title: `AI call started (attempt ${attempt})` });
   } catch (e) {
-    await db.call.update({ where: { id: call.id }, data: { status: "failed", outcome: "error", summary: String(e) } });
-    throw e;
+    console.error(`[voice] call ${call.id} placed (sid ${sid}) but bookkeeping failed`, e instanceof Error ? e.message : e);
   }
   return call;
 }
@@ -153,7 +160,10 @@ KNOWN LEAD PROFILE: ${leadProfile(lead)}`;
     schema: TurnSchema,
     effort: "low",
     model: AI_VOICE_MODEL,
-    maxTokens: 4000,
+    // Live call: Twilio abandons the webhook after ~15s, so answer fast or fall back.
+    maxTokens: 1500,
+    timeoutMs: Number(process.env.AI_VOICE_TIMEOUT_MS ?? 9000),
+    maxRetries: 0,
   });
 }
 
@@ -209,6 +219,16 @@ export async function voiceStep(callId: string, step: string, params: Record<str
     return resp.toString();
   }
 
+  if (step === "dial_result") {
+    if (params.DialCallStatus !== "completed") {
+      await db.call.update({ where: { id: call.id }, data: { outcome: "callback" } });
+      await createCallbackTask(org.id, lead, call.id, "agent was unavailable for the transfer");
+      say(phrase(lead, "callback", vars));
+    }
+    resp.hangup();
+    return resp.toString();
+  }
+
   // step === "turn"
   const speech = (params.SpeechResult || "").trim();
   const transcript = ((call.transcript as Turn[]) ?? []).concat(
@@ -217,6 +237,9 @@ export async function voiceStep(callId: string, step: string, params: Record<str
   if (!speech) {
     const silent = Number(params.__silent || 0);
     if (silent >= 2) {
+      // We promise a WhatsApp, so queue one.
+      await enqueue(org.id, "missed_call_message", { leadId: lead.id }, { dedupeKey: `missed:${call.id}` });
+      await db.call.update({ where: { id: call.id }, data: { outcome: call.outcome ?? "no_conversation" } });
       say("Sorry, I can't hear you clearly. We'll message you on WhatsApp instead. Goodbye!");
       resp.hangup();
       return resp.toString();
@@ -249,15 +272,24 @@ export async function voiceStep(callId: string, step: string, params: Record<str
   ]);
 
   if (decision.action === "book_visit" && decision.visitAt) {
-    const when = new Date(decision.visitAt);
-    if (!isNaN(when.getTime()) && when > new Date()) {
-      await scheduleVisit(org, lead, { scheduledAt: when, propertyId: decision.propertyId, source: "ai_call" });
+    const when = parseVisitTime(decision.visitAt, org.timezone);
+    if (when.ok) {
+      await scheduleVisit(org, lead, { scheduledAt: when.at, propertyId: decision.propertyId, source: "ai_call" });
       await db.call.update({ where: { id: call.id }, data: { outcome: "visit_booked" } });
       say(decision.reply);
       say(phrase(lead, "booked", vars));
       resp.hangup();
       return resp.toString();
     }
+    // The model proposed a time we can't honour (past, outside visiting hours, too far out):
+    // don't book a wrong slot — hand it to a human to confirm.
+    await db.task.create({
+      data: { organizationId: org.id, leadId: lead.id, userId: lead.assignedToId, title: `Confirm site-visit time with ${lead.name} (asked for "${decision.visitAt}" on AI call: ${when.reason})`, dueAt: new Date(Date.now() + 3600_000) },
+    });
+    await db.call.update({ where: { id: call.id }, data: { outcome: "callback" } });
+    say(phrase(lead, "callback", vars));
+    resp.hangup();
+    return resp.toString();
   }
 
   if (decision.action === "transfer" || (decision.interestLevel === "hot" && s.automation.hotLeadTransfer && turnsSoFar >= 3)) {
@@ -266,14 +298,13 @@ export async function voiceStep(callId: string, step: string, params: Record<str
     if (agent?.phone) {
       await db.call.update({ where: { id: updatedCall.id }, data: { outcome: "transferred" } });
       await notifyLeadOwner(lead, `🔥 Hot lead on the line: ${lead.name}`, "AI is transferring the call to you now.");
-      const dial = resp.dial({ callerId: getChannels(org).phone, timeout: 20 });
+      // If the agent doesn't pick up, Twilio calls ?step=dial_result, where we create the callback task we promise.
+      const dial = resp.dial({ callerId: getChannels(org).phone, timeout: 20, action: appUrl(`/api/webhooks/twilio/voice/${call.id}?step=dial_result`), method: "POST" });
       dial.number(agent.phone);
-      say("Sorry, our consultant is busy right now. They will call you back within the hour. Thank you!");
+      return resp.toString();
     } else {
       await db.call.update({ where: { id: updatedCall.id }, data: { outcome: "callback" } });
-      await db.task.create({
-        data: { organizationId: org.id, leadId: lead.id, userId: lead.assignedToId, title: `Call back ${lead.name} (requested on AI call)`, dueAt: new Date(Date.now() + 3600_000) },
-      });
+      await createCallbackTask(org.id, lead, call.id, "requested on AI call");
       say(phrase(lead, "callback", vars));
     }
     resp.hangup();
@@ -298,15 +329,69 @@ export async function voiceStep(callId: string, step: string, params: Record<str
 async function applyExtracted(lead: Lead, x: z.infer<typeof TurnSchema>["extracted"]) {
   const data: Prisma.LeadUpdateInput = {};
   if (x.intent) data.intent = x.intent;
-  if (x.budgetMin) data.budgetMin = x.budgetMin;
-  if (x.budgetMax) data.budgetMax = x.budgetMax;
+  // Values come from a model: clamp to what the column (Int) and reality can hold.
+  const money = (v: number | null) => (v && v > 0 ? Math.min(Math.round(v), MAX_MONEY) : null);
+  if (money(x.budgetMin)) data.budgetMin = money(x.budgetMin);
+  if (money(x.budgetMax)) data.budgetMax = money(x.budgetMax);
   if (x.locations?.length) data.locations = Array.from(new Set([...lead.locations, ...x.locations]));
   if (x.propertyTypes?.length) data.propertyTypes = Array.from(new Set([...lead.propertyTypes, ...x.propertyTypes]));
-  if (x.bedrooms) data.bedrooms = x.bedrooms;
+  if (x.bedrooms != null && x.bedrooms >= 0 && x.bedrooms <= 20) data.bedrooms = x.bedrooms;
   if (x.timeline) data.timeline = x.timeline;
   if (x.needsLoan != null) data.needsLoan = x.needsLoan;
   if (x.language) data.language = x.language;
-  if (Object.keys(data).length) await db.lead.update({ where: { id: lead.id }, data });
+  if (!Object.keys(data).length) return;
+  try {
+    await db.lead.update({ where: { id: lead.id }, data });
+  } catch (e) {
+    // Never let a bad extraction break a live call.
+    console.error(`[voice] could not save extracted details for lead ${lead.id}`, e instanceof Error ? e.message : e);
+  }
+}
+
+const MAX_MONEY = 2_000_000_000;
+
+async function createCallbackTask(organizationId: string, lead: Lead, callId: string, why: string) {
+  const title = `Call back ${lead.name} (${why})`;
+  // one callback task per call, even if Twilio retries the webhook
+  const dup = await db.task.findFirst({ where: { organizationId, leadId: lead.id, done: false, title, createdAt: { gte: new Date(Date.now() - 6 * 3600_000) } } });
+  if (dup) return;
+  await db.task.create({ data: { organizationId, leadId: lead.id, userId: lead.assignedToId, title, dueAt: new Date(Date.now() + 3600_000) } });
+  await notifyLeadOwner(lead, `📞 Call back ${lead.name}`, `Promised within the hour (${why}).`);
+  void callId;
+}
+
+/** Offset of an IANA zone at a given instant, in minutes (e.g. Asia/Kolkata → 330). */
+function tzOffsetMinutes(tz: string, at: Date): number {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" }).formatToParts(at);
+  const g = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+  const asUtc = Date.UTC(g("year"), g("month") - 1, g("day"), g("hour") % 24, g("minute"), g("second"));
+  return Math.round((asUtc - at.getTime()) / 60_000);
+}
+
+function localHour(tz: string, at: Date): number {
+  return Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(at)) % 24;
+}
+
+/**
+ * Parses a visit time proposed by the AI. A time without an offset is read in the agency's
+ * timezone (not the server's). Visits must be in the future, within 90 days, 08:00–21:00 local.
+ */
+export function parseVisitTime(raw: string, tz: string, now = new Date()): { ok: true; at: Date } | { ok: false; reason: string } {
+  const s = raw.trim();
+  let at: Date;
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(s)) at = new Date(s);
+  else {
+    const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(s);
+    if (!m) return { ok: false, reason: "unrecognised time" };
+    const naive = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0));
+    at = new Date(naive - tzOffsetMinutes(tz, new Date(naive)) * 60_000);
+  }
+  if (isNaN(at.getTime())) return { ok: false, reason: "unrecognised time" };
+  if (at.getTime() <= now.getTime() + 15 * 60_000) return { ok: false, reason: "time is in the past" };
+  if (at.getTime() > now.getTime() + 90 * 86400_000) return { ok: false, reason: "more than 90 days out" };
+  const h = localHour(tz, at);
+  if (h < 8 || h >= 21) return { ok: false, reason: "outside visiting hours" };
+  return { ok: true, at };
 }
 
 const FAILED_STATUSES = ["no-answer", "busy", "failed", "canceled"];
@@ -316,6 +401,8 @@ export async function handleCallStatus(callId: string, params: Record<string, st
   if (!call) return;
   const status = params.CallStatus || call.status;
   const done = status === "completed" || FAILED_STATUSES.includes(status);
+  // Twilio can retry or reorder callbacks: once a call has ended, later callbacks change nothing.
+  if (call.endedAt) return;
   await db.call.update({
     where: { id: call.id },
     data: {
@@ -335,7 +422,7 @@ export async function handleCallStatus(callId: string, params: Record<string, st
   if (unanswered && call.mode === "ai") {
     await logActivity({ organizationId: org.id, leadId: lead.id, type: "call", title: `AI call not answered (${status}), attempt ${call.attempt}` });
     const retry = getSettings(org).automation.retryMinutes[call.attempt - 1];
-    if (call.attempt === 1) await enqueue(org.id, "missed_call_message", { leadId: lead.id });
+    if (call.attempt === 1) await enqueue(org.id, "missed_call_message", { leadId: lead.id }, { dedupeKey: `missed:${call.id}` });
     if (retry != null) {
       let at = nextContactWindow(org, new Date(Date.now() + retry * 60_000));
       if (getSettings(org).ml.bestCallTime) {
@@ -351,7 +438,7 @@ export async function handleCallStatus(callId: string, params: Record<string, st
   }
   if (status === "completed") {
     if (lead.stage === "NEW") await db.lead.update({ where: { id: lead.id }, data: { stage: "CONTACTED" } });
-    await enqueue(org.id, "post_call_analysis", { callId: call.id }, { delaySeconds: 20 });
+    await enqueue(org.id, "post_call_analysis", { callId: call.id }, { delaySeconds: 20, dedupeKey: `analysis:${call.id}` });
   }
 }
 
@@ -375,6 +462,7 @@ const AnalysisSchema = z.object({
 export async function analyzeCall(callId: string) {
   const call = await db.call.findUnique({ where: { id: callId }, include: { organization: true, lead: true } });
   if (!call || !call.lead) return;
+  if (call.sentiment) return; // already analysed (job retried after a later step failed)
   const transcript = (call.transcript as Turn[]) ?? [];
   if (transcript.filter((t) => t.role === "lead").length === 0) {
     await db.call.update({ where: { id: call.id }, data: { summary: call.summary ?? "No conversation captured.", outcome: call.outcome ?? "no_conversation" } });
@@ -389,18 +477,25 @@ export async function analyzeCall(callId: string) {
     effort: "low",
   });
   const adj = Math.max(-20, Math.min(25, a.scoreAdjustment));
-  await db.call.update({
-    where: { id: call.id },
-    data: { summary: a.summary, sentiment: a.sentiment, objections: a.objections, outcome: call.outcome ?? a.outcome, extracted: a as unknown as Prisma.InputJsonValue },
-  });
-  await db.lead.update({
-    where: { id: lead.id },
-    data: {
-      tags: [...lead.tags.filter((t) => !t.startsWith("ai:")), `ai:${adj >= 0 ? "+" : ""}${adj}`],
-      stage: lead.stage === "NEW" || lead.stage === "CONTACTED" ? (a.outcome === "qualified" ? "QUALIFIED" : lead.stage) : lead.stage,
-      nextFollowUpAt: a.followUpInHours ? new Date(Date.now() + a.followUpInHours * 3600_000) : lead.nextFollowUpAt,
-    },
-  });
+  const followUpH = a.followUpInHours && a.followUpInHours > 0 ? Math.min(a.followUpInHours, 24 * 60) : null;
+  // All writes together: a retry after a partial failure would otherwise duplicate tasks.
+  await db.$transaction([
+    db.call.update({
+      where: { id: call.id },
+      data: { summary: a.summary, sentiment: a.sentiment, objections: a.objections, outcome: call.outcome ?? a.outcome, extracted: a as unknown as Prisma.InputJsonValue },
+    }),
+    db.lead.update({
+      where: { id: lead.id },
+      data: {
+        tags: [...lead.tags.filter((t) => !t.startsWith("ai:")), `ai:${adj >= 0 ? "+" : ""}${adj}`],
+        stage: lead.stage === "NEW" || lead.stage === "CONTACTED" ? (a.outcome === "qualified" ? "QUALIFIED" : lead.stage) : lead.stage,
+        nextFollowUpAt: followUpH ? new Date(Date.now() + followUpH * 3600_000) : lead.nextFollowUpAt,
+      },
+    }),
+    ...(followUpH
+      ? [db.task.create({ data: { organizationId: org.id, leadId: lead.id, userId: lead.assignedToId, title: a.nextAction.slice(0, 300), dueAt: new Date(Date.now() + followUpH * 3600_000) } })]
+      : []),
+  ]);
   await rescore(lead.id);
   await logActivity({
     organizationId: org.id,
@@ -409,17 +504,6 @@ export async function analyzeCall(callId: string) {
     title: `Call summary (${a.sentiment})`,
     body: `${a.summary}\n\nObjections: ${a.objections.join(", ") || "none"}\nNext: ${a.nextAction}${a.agentCoaching ? `\nCoaching: ${a.agentCoaching}` : ""}`,
   });
-  if (a.followUpInHours) {
-    await db.task.create({
-      data: {
-        organizationId: org.id,
-        leadId: lead.id,
-        userId: lead.assignedToId,
-        title: a.nextAction,
-        dueAt: new Date(Date.now() + a.followUpInHours * 3600_000),
-      },
-    });
-  }
   const fresh = await db.lead.findUnique({ where: { id: lead.id } });
   if (fresh && fresh.score >= getSettings(org).automation.hotScoreThreshold) {
     await notifyLeadOwner(fresh, `🔥 Hot lead: ${fresh.name} (score ${fresh.score})`, a.nextAction);

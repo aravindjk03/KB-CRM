@@ -9,6 +9,7 @@ import type { Organization, Role } from "@prisma/client";
 import { db } from "./db";
 import { HttpError } from "./errors";
 import { appUrl, getSecrets } from "./settings";
+import { assertPublicHttpsUrl } from "./net";
 import { hashPassword } from "./auth";
 import { checkLimit } from "./billing";
 import { audit } from "./audit";
@@ -35,16 +36,32 @@ type Endpoints = { authorization: string; token: string; jwks: string; issuer: s
 
 const discoveryCache = new Map<string, { at: number; doc: Record<string, string> }>();
 
+// Test-only escape hatch, and even then only for a loopback mock IdP.
+const testHttp = () => process.env.OIDC_ALLOW_HTTP === "true";
+
+/** Every URL we fetch on an IdP's say-so must be public https (SSRF): the issuer AND each discovered endpoint. */
+async function assertIdpUrl(u: string | undefined, what: string) {
+  if (!u) throw new HttpError(502, `The identity provider did not publish a ${what}`);
+  // OIDC_ALLOW_HTTP exists solely for the automated test suite's local mock provider (never in production)
+  if (testHttp() && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(u)) return;
+  await assertPublicHttpsUrl(u, `Identity provider ${what}`);
+}
+
 async function discover(issuer: string) {
-  const hit = discoveryCache.get(issuer);
+  const key = issuer.replace(/\/$/, "");
+  const hit = discoveryCache.get(key);
   if (hit && Date.now() - hit.at < 3600_000) return hit.doc;
-  const url = `${issuer.replace(/\/$/, "")}/.well-known/openid-configuration`;
-  // https only; OIDC_ALLOW_HTTP exists solely for the automated test suite's local mock provider
-  if (!/^https:\/\//.test(url) && process.env.OIDC_ALLOW_HTTP !== "true") throw new HttpError(400, "OIDC issuer must use https");
-  const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  const url = `${key}/.well-known/openid-configuration`;
+  await assertIdpUrl(url, "issuer");
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000), redirect: "error" });
   if (!res.ok) throw new HttpError(502, "Could not load the identity provider's configuration");
   const doc = (await res.json()) as Record<string, string>;
-  discoveryCache.set(issuer, { at: Date.now(), doc });
+  // The document must describe the issuer we asked for (no borrowing another IdP's config)
+  if (String(doc.issuer ?? "").replace(/\/$/, "") !== key) throw new HttpError(502, "The identity provider's configuration is for a different issuer");
+  await assertIdpUrl(doc.authorization_endpoint, "authorization endpoint");
+  await assertIdpUrl(doc.token_endpoint, "token endpoint");
+  await assertIdpUrl(doc.jwks_uri, "key set (jwks_uri)");
+  discoveryCache.set(key, { at: Date.now(), doc });
   return doc;
 }
 
@@ -208,8 +225,13 @@ export async function resolveSsoUser(p: SsoProfile, ip?: string | null) {
     ? await db.organization.findMany({ where: { id: p.orgId } })
     : (await db.organization.findMany({ where: { sso: { path: ["allowedDomains"], array_contains: [domain] } } }));
   const byEmail = await db.user.findUnique({ where: { email: p.email }, include: { organization: true } });
+  // A custom OIDC token is only trustworthy for the workspace whose IdP issued it.
+  if (p.provider === "oidc" && !p.orgId) throw new HttpError(403, "Start this sign-in from your workspace's sign-in page.");
   const org = byEmail?.organization ?? (orgs.length === 1 ? orgs[0] : null);
   if (!org) throw new HttpError(403, "No PropPulse workspace is set up for this account. Ask your admin to invite you.");
+  // Pin the workspace: a sign-in started for workspace X (whose IdP verified this token) may never
+  // resolve to a user in workspace Y. Otherwise one agency's IdP could assert another agency's emails.
+  if (p.orgId && org.id !== p.orgId) throw new HttpError(403, "This account belongs to a different workspace.");
   const cfg = assertProviderAllowed(org, p);
   const domainOk = (cfg.allowedDomains ?? []).map((d) => d.toLowerCase()).includes(domain) && p.domainVerified;
 

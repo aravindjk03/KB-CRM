@@ -22,7 +22,10 @@ const UNIT: [RegExp, number][] = [
 
 const NUM = String.raw`(\d+(?:[.,]\d+)?)`;
 const UNITS = String.raw`(cr|crs|crore|crores|करोड़|करोड|கோடி|l|lac|lacs|lakh|lakhs|lk|लाख|லட்சம்|லட்சம|லட்ச|m|mn|million|millions|k|thousand|हज़ार|हजार|ஆயிரம்)`;
-const AMOUNT = new RegExp(String.raw`(?:₹|rs\.?|inr)?\s*${NUM}\s*(?:-|to|से|முதல்)?\s*(?:${NUM})?\s*${UNITS}(?![a-z])`, "giu");
+// "50 lakh", "₹1.2 cr", "50-80 lakh", and ranges with a unit on both sides: "50 lakh to 1 crore"
+const AMOUNT = new RegExp(String.raw`(₹|rs\.?|inr|\$)?\s*${NUM}\s*${UNITS}?\s*(?:(?:-|to|से|முதல்)\s*${NUM}\s*)?${UNITS}(?![a-z])`, "giu");
+/** Largest value the database column can hold (and far beyond any real budget). */
+const MAX_MONEY = 2_000_000_000;
 const PLAIN_RUPEES = /(?:₹|rs\.?|inr)\s*(\d{1,3}(?:,\d{2,3})+|\d{5,})/giu;
 
 function unitValue(u: string) {
@@ -31,6 +34,8 @@ function unitValue(u: string) {
 }
 
 function num(s: string) {
+  // "1,5 cr" is a decimal comma; "1,50,000" / "150,000" are digit grouping
+  if (/^\d+,\d{1,2}$/.test(s)) return Number(s.replace(",", "."));
   return Number(s.replace(/,/g, ""));
 }
 
@@ -38,12 +43,17 @@ export function parseBudget(text: string): Pick<Extracted, "budgetMin" | "budget
   const t = text.toLowerCase();
   const values: { min?: number; max?: number; at: number }[] = [];
   for (const m of t.matchAll(AMOUNT)) {
-    const mult = unitValue(m[3]);
-    const a = num(m[1]) * mult;
-    const b = m[2] ? num(m[2]) * mult : undefined;
-    values.push(b ? { min: Math.min(a, b), max: Math.max(a, b), at: m.index! } : { max: a, at: m.index! });
+    const [, currency, n1, u1, n2, u2] = m;
+    // a bare "m" is usually metres ("200 m from the metro"): only money with a currency marker
+    if (!currency && /^m$/i.test(u2) && !u1) continue;
+    const mult2 = unitValue(u2);
+    const mult1 = u1 ? unitValue(u1) : mult2;
+    const a = Math.min(num(n1) * (n2 ? mult1 : mult2), MAX_MONEY);
+    const b = n2 ? Math.min(num(n2) * mult2, MAX_MONEY) : undefined;
+    if (!Number.isFinite(a) || (b !== undefined && !Number.isFinite(b))) continue;
+    values.push(b !== undefined ? { min: Math.min(a, b), max: Math.max(a, b), at: m.index! } : { max: a, at: m.index! });
   }
-  if (!values.length) for (const m of t.matchAll(PLAIN_RUPEES)) values.push({ max: num(m[1]), at: m.index! });
+  if (!values.length) for (const m of t.matchAll(PLAIN_RUPEES)) values.push({ max: Math.min(num(m[1]), MAX_MONEY), at: m.index! });
   if (!values.length) return {};
   const v = values[0];
   if (v.min !== undefined) return { budgetMin: Math.round(v.min), budgetMax: Math.round(v.max!) };

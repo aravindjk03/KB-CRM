@@ -8,7 +8,7 @@ import { CopyField } from "@/components/client";
 import { General, Integrations, Team, ApiKeys, Webhooks, Billing, MyProfile } from "./settings-client";
 import { getT } from "@/i18n/server";
 import type { Key } from "@/i18n";
-import { SsoSettings, RetentionSettings, KeyRotation } from "./security-client";
+import { SsoSettings, RetentionSettings, KeyRotation, BusinessRules, FailedJobs } from "./security-client";
 import { getSso, platformProviders } from "@/lib/sso";
 import { keyStatus } from "@/lib/keys";
 import { Card as UiCard, Badge as UiBadge } from "@/components/ui";
@@ -51,6 +51,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <div className="grid gap-6 lg:grid-cols-2">
           <General org={{ name: org.name, currency: org.currency, timezone: org.timezone, brandColor: org.brandColor, logoUrl: org.logoUrl }} />
           <MyProfile user={{ id: user.id, name: user.name, phone: user.phone, areas: user.areas, languages: user.languages }} />
+        </div>
+      )}
+      {tab === "integrations" && secretStatus(org).unreadable && (
+        <div role="alert" className="mb-4 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+          {t("settings.secretsUnreadable")}
         </div>
       )}
       {tab === "integrations" && (
@@ -133,11 +138,12 @@ async function BillingTab({ org, status }: { org: Awaited<ReturnType<typeof requ
 }
 
 async function SecurityTab({ org, userId }: { org: Awaited<ReturnType<typeof requireUser>>["organization"]; userId: string }) {
-  const [keys, logs, requests, logins] = await Promise.all([
+  const [keys, logs, requests, logins, failedJobs] = await Promise.all([
     keyStatus(org.id),
     db.auditLog.findMany({ where: { organizationId: org.id }, orderBy: { createdAt: "desc" }, take: 60 }),
     db.dataRequest.findMany({ where: { organizationId: org.id, status: { not: "pending" } }, orderBy: { createdAt: "desc" }, take: 30 }),
     db.loginEvent.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 10 }),
+    db.job.findMany({ where: { organizationId: org.id, status: "FAILED" }, orderBy: { updatedAt: "desc" }, take: 25, select: { id: true, type: true, attempts: true, lastError: true, updatedAt: true, payload: true } }),
   ]);
   const s = getSettings(org);
   return (
@@ -146,6 +152,10 @@ async function SecurityTab({ org, userId }: { org: Awaited<ReturnType<typeof req
       <div className="grid gap-6 lg:grid-cols-2">
         <RetentionSettings initial={s.retention} />
         <KeyRotation current={keys.current} stored={keys.stored} />
+      </div>
+      <div className="grid gap-6 lg:grid-cols-2">
+        <BusinessRules agentPct={s.commissions.agentPct} countryCode={s.channels.countryCode ?? ""} />
+        <FailedJobs jobs={failedJobs.map((j) => ({ id: j.id, type: j.type, attempts: j.attempts, lastError: j.lastError?.slice(0, 300) ?? null, updatedAt: j.updatedAt.toISOString(), leadId: (j.payload as { leadId?: string } | null)?.leadId ?? null }))} />
       </div>
       <UiCard title="Your recent sign-ins (alerts are emailed for new devices)">
         <ul className="divide-y divide-border text-sm">

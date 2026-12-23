@@ -17,11 +17,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string }
     const r = await db.dataRequest.findFirst({ where: { id: input.requestId, organizationId: org.id, channel: "self_service" } });
     const invalid = new HttpError(400, "Invalid or expired code");
     if (!r || !r.otpHash || !r.otpExpiresAt || r.otpExpiresAt < new Date() || r.attempts >= 5 || r.status !== "pending") throw invalid;
-    await db.dataRequest.update({ where: { id: r.id }, data: { attempts: { increment: 1 } } });
+    // Atomic: parallel guesses can't all slip under the 5-attempt limit.
+    const slot = await db.dataRequest.updateMany({ where: { id: r.id, status: "pending", attempts: { lt: 5 } }, data: { attempts: { increment: 1 } } });
+    if (slot.count !== 1) throw invalid;
     const a = Buffer.from(sha256(`${input.code}:${org.id}`));
     const b = Buffer.from(r.otpHash);
     if (a.length !== b.length || !timingSafeEqual(a, b) || !r.leadId) throw invalid;
-    await db.dataRequest.update({ where: { id: r.id }, data: { status: "verified", verifiedAt: new Date(), otpHash: null } });
+    // Single use, even under concurrency: only one request can flip pending → verified.
+    const won = await db.dataRequest.updateMany({ where: { id: r.id, status: "pending", otpHash: r.otpHash }, data: { status: "verified", verifiedAt: new Date(), otpHash: null } });
+    if (won.count !== 1) throw invalid;
     const actor = { type: "customer" as const, id: r.leadId, label: "verified customer" };
     if (r.type === "export") {
       const file = await exportLead(org, r.leadId, input.format ?? "pdf", actor, ip);

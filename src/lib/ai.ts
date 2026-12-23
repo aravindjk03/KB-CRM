@@ -31,7 +31,8 @@ function client(org: Pick<Organization, "secrets">): Anthropic {
   if (!key) throw new AiUnavailableError();
   let c = clients.get(key);
   if (!c) {
-    c = new Anthropic({ apiKey: key, maxRetries: 2 });
+    // Bounded: a hung request must never stall the worker or a webhook (SDK default is 10 minutes).
+    c = new Anthropic({ apiKey: key, maxRetries: 2, timeout: Number(process.env.AI_TIMEOUT_MS ?? 60_000) });
     clients.set(key, c);
   }
   return c;
@@ -46,8 +47,9 @@ type Effort = "low" | "medium" | "high";
 /** Structured output: returns data validated against the zod schema. */
 export async function aiJSON<S extends z.ZodType>(
   org: Pick<Organization, "secrets">,
-  opts: { system: string; prompt: string; schema: S; effort?: Effort; model?: string; maxTokens?: number },
+  opts: { system: string; prompt: string; schema: S; effort?: Effort; model?: string; maxTokens?: number; timeoutMs?: number; maxRetries?: number },
 ): Promise<z.infer<S>> {
+  const reqOpts = opts.timeoutMs !== undefined || opts.maxRetries !== undefined ? { timeout: opts.timeoutMs, maxRetries: opts.maxRetries } : undefined;
   const res = await client(org).beta.messages.parse({
     model: opts.model ?? AI_MODEL,
     max_tokens: opts.maxTokens ?? 8000,
@@ -56,7 +58,7 @@ export async function aiJSON<S extends z.ZodType>(
     system: opts.system,
     messages: [{ role: "user", content: opts.prompt }],
     output_config: { effort: opts.effort ?? "low", format: betaZodOutputFormat(opts.schema) },
-  });
+  }, reqOpts);
   if (res.stop_reason === "refusal") throw new Error("AI declined this request");
   if (res.parsed_output == null) throw new Error(`AI returned unparseable output (stop_reason=${res.stop_reason})`);
   return res.parsed_output as z.infer<S>;

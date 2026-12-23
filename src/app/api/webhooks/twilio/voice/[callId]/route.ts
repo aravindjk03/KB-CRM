@@ -16,7 +16,25 @@ export async function POST(req: Request, ctx: Ctx) {
   }
   if (params.CallSid && !call.providerSid) await db.call.update({ where: { id: callId }, data: { providerSid: params.CallSid } });
   const step = url.searchParams.get("step") || "start";
-  return xml(await voiceStep(callId, step, { ...params, __silent: url.searchParams.get("silent") || "0" }));
+  try {
+    return xml(await voiceStep(callId, step, { ...params, __silent: url.searchParams.get("silent") || "0" }));
+  } catch (e) {
+    // Never leave a live caller with Twilio's "application error": apologise, promise a callback, keep it.
+    console.error(`[voice] step ${step} failed for call ${callId}`, e instanceof Error ? e.message : e);
+    try {
+      const lead = call.leadId ? await db.lead.findFirst({ where: { id: call.leadId, organizationId: call.organizationId } }) : null;
+      if (lead) {
+        await db.task.create({ data: { organizationId: call.organizationId, leadId: lead.id, userId: lead.assignedToId, title: `Call back ${lead.name} (AI call hit a technical problem)`, dueAt: new Date(Date.now() + 3600_000) } });
+      }
+      await db.call.update({ where: { id: callId }, data: { outcome: "callback" } });
+    } catch {
+      /* already logged above; the TwiML below matters more */
+    }
+    const r = twiml();
+    r.say("Sorry, we're having a technical problem. One of our consultants will call you back within the hour. Thank you!");
+    r.hangup();
+    return xml(r.toString());
+  }
 }
 
 /** Twilio signs the public URL; behind proxies req.url may differ, so rebuild from APP_URL. */

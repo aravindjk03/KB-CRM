@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { route, body, json, HttpError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { getSecrets, getSettings } from "@/lib/settings";
+import { invalidateNumberCache } from "@/lib/inbound";
 import { httpUrl } from "@/lib/validators";
 import { normalizePhone } from "@/lib/phone";
 import twilio from "twilio";
@@ -55,12 +56,13 @@ const settingsPatch = z
       })
       .partial()
       .strict(),
+    commissions: z.object({ agentPct: z.number().min(0).max(20) }).partial().strict(),
     ml: z
       .object({ intentActions: z.boolean(), autoExtract: z.boolean(), winPredictor: z.boolean(), bestCallTime: z.boolean(), duplicateFinder: z.boolean(), noShowPredictor: z.boolean(), spamLearner: z.boolean() })
       .partial()
       .strict(),
     channels: z
-      .object({ twilioPhoneNumber: text(30), twilioWhatsappNumber: text(30), emailFrom: z.string().email().max(200).or(z.literal("")) })
+      .object({ twilioPhoneNumber: text(30), twilioWhatsappNumber: text(30), emailFrom: z.string().email().max(200).or(z.literal("")), countryCode: z.string().regex(/^\d{1,3}$/).or(z.literal("")) })
       .partial()
       .strict(),
   })
@@ -116,6 +118,7 @@ export const PATCH = route("admin", async (req, user) => {
     ) as string[];
     if (changed.length) await verifyNumbers(user.organizationId, own, ownTwilio, changed);
     for (const k of ["twilioPhoneNumber", "twilioWhatsappNumber"] as const) if (ch[k]) ch[k] = normalizePhone(ch[k])!;
+    invalidateNumberCache();
   }
   if (input.settings?.templates) {
     const allowed = Object.keys(current.templates);

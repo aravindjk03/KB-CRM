@@ -57,6 +57,17 @@ export async function startCall(
   return call.sid;
 }
 
+/**
+ * TWILIO_SKIP_SIGNATURE is for local testing only: it is honoured only while APP_URL points at
+ * this machine, so a production deploy (public https APP_URL) can never run with forgeable webhooks.
+ */
+export function skipSignatureAllowed() {
+  if (process.env.TWILIO_SKIP_SIGNATURE !== "true") return false;
+  const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/.test(process.env.APP_URL ?? "");
+  if (!local) console.error("[security] TWILIO_SKIP_SIGNATURE=true ignored: APP_URL is not a local address");
+  return local;
+}
+
 /** Verifies the X-Twilio-Signature header. Skipped only when TWILIO_SKIP_SIGNATURE=true (local testing). */
 export function validTwilioRequest(
   org: Pick<Organization, "secrets">,
@@ -64,8 +75,13 @@ export function validTwilioRequest(
   url: string,
   params: Record<string, string>,
 ): boolean {
-  if (process.env.TWILIO_SKIP_SIGNATURE === "true") return true;
-  const token = getSecrets(org).twilioAuthToken;
+  if (skipSignatureAllowed()) return true;
+  let token: string | undefined;
+  try {
+    token = getSecrets(org).twilioAuthToken;
+  } catch {
+    return false; // secrets unreadable: we can't verify, so we don't trust
+  }
   if (!token || !signature) return false;
   return twilio.validateRequest(token, signature, url, params);
 }
