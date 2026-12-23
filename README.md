@@ -89,6 +89,12 @@ npm run worker                  # in a second terminal: background automations
 
 Open `/signup`, create your agency (sample data optional), then go to **Settings → Integrations**.
 
+## Live demo on Render (free)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/aravindjk03/KB-CRM)
+
+`render.yaml` creates the app and its database and generates the secrets. On the free plan the app sleeps after 15 minutes without visitors (background jobs pause too) and the database expires after 30 days, so use paid plans for real customers.
+
 ## Self-host with Docker
 
 ```bash

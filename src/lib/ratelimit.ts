@@ -29,8 +29,10 @@ export async function resetRateLimit(key: string) {
  */
 export function clientIp(req: Request): string {
   // Only trust x-real-ip when the platform/proxy is known to set it (e.g. Vercel, nginx with real_ip).
-  if (process.env.CLIENT_IP_HEADER === "x-real-ip") {
-    const real = req.headers.get("x-real-ip");
+  // cf-connecting-ip: hosts that sit behind Cloudflare (e.g. Render), which overwrites any client-sent value.
+  const trusted = process.env.CLIENT_IP_HEADER;
+  if (trusted === "x-real-ip" || trusted === "cf-connecting-ip") {
+    const real = req.headers.get(trusted);
     if (real) return real.trim();
   }
   const xff = (req.headers.get("x-forwarded-for") || "").split(",").map((s) => s.trim()).filter(Boolean);
