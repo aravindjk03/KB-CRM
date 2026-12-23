@@ -554,6 +554,9 @@ export const en = {
   "cal.rotate": "Make a new link (old one stops working)",
   "cal.disable": "Switch off",
   "leads.importConsent": "Every contact in this file agreed to be contacted by us (otherwise add a 'consent' column with yes/no per row).",
+  "nav.more": "More",
+  "lead.scoreWhyShort": "Why this score?",
+  "leads.sortBy": "Sort by",
 } as const;
 
 export type Key = keyof typeof en;

@@ -43,9 +43,9 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader title={t("leads.title")} subtitle={t("leads.shown", { n: total })} actions={<>{isManager(user) && <ImportLeads />}<NewLead /></>} />
       <form className="mb-4 flex flex-wrap gap-2">
-        <div className="relative w-full max-w-sm"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" /><input name="q" defaultValue={sp.q} placeholder={t("leads.searchPh")} className="input pl-9" /></div>
+        <div className="relative w-full max-w-sm"><Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" /><input name="q" defaultValue={sp.q} aria-label={t("leads.searchPh")} placeholder={t("leads.searchPh")} className="input pl-9" /></div>
         {sp.stage && <input type="hidden" name="stage" value={sp.stage} />}
-        <select name="sort" defaultValue={sp.sort} className="input w-auto">
+        <select name="sort" aria-label={t("leads.sortBy")} defaultValue={sp.sort} className="input w-auto">
           <option value="">{t("leads.newest")}</option>
           <option value="score">{t("leads.highestScore")}</option>
         </select>
@@ -61,7 +61,28 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
         <Empty>{t("leads.empty")}</Empty>
       ) : (
         <div className="card overflow-x-auto">
-          <table className="w-full min-w-[800px] text-sm">
+          {/* phones: one tappable card per lead instead of a sideways-scrolling table */}
+          <ul className="divide-y divide-border md:hidden">
+            {leads.map((l) => (
+              <li key={l.id}>
+                <Link href={`/app/leads/${l.id}`} className="block px-4 py-3.5 active:bg-brand-soft">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{l.name}</div>
+                      <div className="truncate text-xs text-muted">{l.phoneNormalized ?? l.phone ?? l.email}</div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1"><ScoreBadge score={l.score} />{l.heatScore >= 3 && <TrendingUp className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-300" />}</div>
+                  </div>
+                  <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                    <StageBadge stage={l.stage} />
+                    <span>{[l.intent ? t(`intent.${l.intent}` as Key) : null, l.bedrooms ? `${l.bedrooms}BHK` : null, l.locations[0], l.budgetMax ? `≤ ${money(l.budgetMax, user.organization.currency)}` : null].filter(Boolean).join(" · ")}</span>
+                  </div>
+                  <div className="mt-1 text-xs text-muted">{l.assignedTo?.name ?? t("common.unassigned")} · {t("leads.colLastContact")}: {l.lastContactedAt ? timeAgo(l.lastContactedAt, loc) : t("common.never")}</div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <table className="hidden w-full min-w-[800px] text-sm md:table">
             <thead className="border-b border-border bg-background/60 text-left text-[11px] font-semibold tracking-wide text-muted uppercase">
               <tr>
                 <th className="px-4 py-3">{t("leads.colLead")}</th><th className="px-4 py-3">{t("leads.colStage")}</th><th className="px-4 py-3">{t("leads.colScore")}</th><th className="px-4 py-3">{t("leads.colLooking")}</th><th className="px-4 py-3">{t("leads.colSource")}</th><th className="px-4 py-3">{t("leads.colAgent")}</th><th className="px-4 py-3">{t("leads.colLastContact")}</th>
@@ -75,7 +96,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
                     <div className="text-xs text-muted">{l.phoneNormalized ?? l.phone ?? l.email}</div>
                   </td>
                   <td className="px-4 py-3"><StageBadge stage={l.stage} /></td>
-                  <td className="px-4 py-3"><ScoreBadge score={l.score} />{l.winProb != null && <span className="ml-2 text-xs text-muted" title={t("ml.win")}>{Math.round(l.winProb * 100)}%</span>}{l.heatScore >= 3 && <TrendingUp className="ml-1 inline h-3.5 w-3.5 text-emerald-600" />}</td>
+                  <td className="px-4 py-3"><ScoreBadge score={l.score} />{l.winProb != null && <span className="ml-2 text-xs text-muted" title={t("ml.win")}>{Math.round(l.winProb * 100)}%</span>}{l.heatScore >= 3 && <TrendingUp className="ml-1 inline h-3.5 w-3.5 text-emerald-700 dark:text-emerald-300" />}</td>
                   <td className="px-4 py-3 text-xs">
                     {[l.intent ? t(`intent.${l.intent}` as Key) : null, l.bedrooms ? `${l.bedrooms}BHK` : null, l.locations.slice(0, 2).join(", ")].filter(Boolean).join(" · ")}
                     {l.budgetMax ? <div className="text-muted">≤ {money(l.budgetMax, user.organization.currency)}</div> : null}

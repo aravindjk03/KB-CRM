@@ -53,7 +53,7 @@ export function ActionButton({
       >
         {busy ? "Working…" : children}
       </button>
-      {err && <span className="mt-1 max-w-xs text-xs text-red-600">{err}</span>}
+      {err && <span className="mt-1 max-w-xs text-xs text-red-700 dark:text-red-300">{err}</span>}
     </span>
   );
 }
@@ -83,7 +83,7 @@ export function useForm<T extends Record<string, unknown>>(initial: T) {
 }
 
 export function ErrorText({ error }: { error: string | null }) {
-  return error ? <p className="mt-2 text-sm text-red-600">{error}</p> : null;
+  return error ? <p className="mt-2 text-sm text-red-700 dark:text-red-300">{error}</p> : null;
 }
 
 export function CopyField({ value, label }: { value: string; label?: string }) {
@@ -92,7 +92,7 @@ export function CopyField({ value, label }: { value: string; label?: string }) {
     <div>
       {label && <span className="label">{label}</span>}
       <div className="flex gap-2">
-        <input readOnly className="input font-mono text-xs" value={value} onFocus={(e) => e.target.select()} />
+        <input readOnly aria-label={label ?? "Link to copy"} className="input font-mono text-xs" value={value} onFocus={(e) => e.target.select()} />
         <button
           className="btn-secondary shrink-0"
           onClick={() => {

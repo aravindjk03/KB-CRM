@@ -52,6 +52,21 @@ Every lead is called within 60 seconds, followed up on WhatsApp automatically, s
 - **Calendar:** on **Deals**, choose "Add visits to my calendar" to get a private iCalendar link. Making a new link stops the old one working.
 - **Consent is opt-in:** leads are contacted automatically only if they agreed to it. That means a ticked box on the form, a consent column in a CSV import, or the customer messaging you first. A STOP reply is honoured on every channel.
 
+## Design system: orange on white
+
+All colours are tokens at the top of `src/app/globals.css`, so a palette change happens in one place.
+
+| Share | Colour | Why |
+| --- | --- | --- |
+| 60% | Warm white `#FAF8F6` / `#FFFFFF` | Calm and spacious; lets the data stand out |
+| 30% | Charcoal `#1C1917` | Authority and easy reading |
+| 10% | Orange `#C2410C` (accent `#F97316`) | Energy and action: main buttons, active menu item, focus |
+
+- Green is for success and money received, red for risk and overdue, amber for "needs attention". Orange never doubles as an alarm.
+- `#C2410C` is used for text and buttons because it passes WCAG AA on white (5.18:1). The brighter `#F97316` does not, so it is decoration only.
+- Agencies can still set their own brand colour in Settings. The picker warns if it is too light for white button text.
+- Phones get a bottom tab bar, lead cards instead of a table, and a swipeable pipeline. Dark mode follows the device; the landing page is always light.
+
 ## Testing & audit
 
 - `npm test`: 81 unit tests. `npm run test:integration`: 64 tests against a real server and Postgres (see `scripts/test-integration.sh`). `npm run test:all`: type-check, lint and both suites.

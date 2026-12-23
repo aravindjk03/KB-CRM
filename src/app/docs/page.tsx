@@ -6,20 +6,20 @@ import { appUrl } from "@/lib/settings";
 export const metadata = { title: "API & integration docs" };
 
 function Code({ children }: { children: string }) {
-  return <pre className="overflow-x-auto rounded-lg bg-slate-900 p-4 text-xs leading-relaxed text-slate-100">{children}</pre>;
+  return <pre tabIndex={0} className="overflow-x-auto rounded-lg bg-[#1f1611] p-4 text-xs leading-relaxed text-orange-50">{children}</pre>;
 }
 
 export default function Docs() {
   const base = appUrl();
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10">
+    <div className="mx-auto w-full max-w-3xl px-4 py-10">
       <Link href="/" className="text-sm text-brand">← PropPulse</Link>
       <h1 className="mt-2 text-3xl font-bold">Integrate PropPulse into your product</h1>
       <p className="mt-2 text-muted">Three ways in: a no-code widget, a REST API, and signed webhooks. Create API keys and webhook endpoints in <b>Settings → Website & API</b>.</p>
 
       <h2 className="mt-10 text-xl font-semibold">1. Website widget</h2>
       <Code>{`<script src="${base}/widget.js" data-agency="YOUR_AGENCY_SLUG"
-        data-color="#4f46e5" data-title="Find your dream home" async></script>
+        data-color="#c2410c" data-title="Find your dream home" async></script>
 
 <!-- inline in a container instead of a floating button -->
 <div id="enquiry"></div>

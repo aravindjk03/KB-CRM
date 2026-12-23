@@ -58,8 +58,8 @@ export function NewDeal({ leadId, properties }: { leadId: string; properties: { 
             }
           }}
         >
-          <div>
-            <label className="label">{t("deals.property")}</label>
+          <label className="block">
+            <span className="label">{t("deals.property")}</span>
             <select
               className="input"
               value={f.propertyId}
@@ -71,18 +71,18 @@ export function NewDeal({ leadId, properties }: { leadId: string; properties: { 
               <option value="">—</option>
               {properties.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
             </select>
-          </div>
-          <div><label className="label">{t("deals.title")}</label><input className="input" required maxLength={160} value={f.title} onChange={set("title")} /></div>
+          </label>
+          <label className="block"><span className="label">{t("deals.title")}</span><input className="input" required maxLength={160} value={f.title} onChange={set("title")} /></label>
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label">{t("deals.kind")}</label>
+            <label className="block">
+              <span className="label">{t("deals.kind")}</span>
               <select className="input" value={f.kind} onChange={set("kind")}>
                 {(["sale", "rent", "lease"] as const).map((k) => <option key={k} value={k}>{t(`deals.kind.${k}` as Key)}</option>)}
               </select>
-            </div>
-            <div><label className="label">{t("deals.value")}</label><input className="input" required type="number" min={0} value={f.value} onChange={set("value")} /></div>
-            <div><label className="label">{t("deals.booking")}</label><input className="input" type="number" min={0} value={f.bookingAmount} onChange={set("bookingAmount")} /></div>
-            <div><label className="label">{t("deals.expectedClose")}</label><input className="input" type="date" value={f.expectedCloseDate} onChange={set("expectedCloseDate")} /></div>
+            </label>
+            <label className="block"><span className="label">{t("deals.value")}</span><input className="input" required type="number" min={0} value={f.value} onChange={set("value")} /></label>
+            <label className="block"><span className="label">{t("deals.booking")}</span><input className="input" type="number" min={0} value={f.bookingAmount} onChange={set("bookingAmount")} /></label>
+            <label className="block"><span className="label">{t("deals.expectedClose")}</span><input className="input" type="date" value={f.expectedCloseDate} onChange={set("expectedCloseDate")} /></label>
           </div>
           <ErrorText error={err} />
           <button className="btn-primary w-full">{t("deals.create")}</button>
@@ -150,16 +150,17 @@ export function DealList({ deals, currency, canManage }: { deals: DealView[]; cu
                   return (
                     <li key={p.id} className="flex items-center gap-2 text-xs">
                       <button
+                        className="-m-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-brand-soft"
                         aria-label={p.paidAt ? t("deals.markUnpaid") : t("deals.markPaid")}
                         onClick={() => {
                           const reference = p.paidAt ? undefined : (window.prompt(t("deals.refPrompt")) ?? undefined);
                           void run(() => api(`/api/deals/${d.id}/payments/${p.id}`, "PATCH", { paid: !p.paidAt, ...(reference ? { reference } : {}) }));
                         }}
                       >
-                        {p.paidAt ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Circle className={`h-4 w-4 ${overdue ? "text-rose-600" : "text-muted"}`} />}
+                        {p.paidAt ? <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-300" /> : <Circle className={`h-4 w-4 ${overdue ? "text-rose-700 dark:text-rose-300" : "text-muted"}`} />}
                       </button>
                       <span className="flex-1">{p.label}{p.reference && <span className="text-muted"> · {p.reference}</span>}</span>
-                      <span className={overdue ? "text-rose-600" : "text-muted"}>{p.dueDate?.slice(0, 10)}</span>
+                      <span className={overdue ? "text-rose-700 dark:text-rose-300" : "text-muted"}>{p.dueDate?.slice(0, 10)}</span>
                       <span className="font-medium">{fmt(p.amount, currency)}</span>
                     </li>
                   );
@@ -190,10 +191,10 @@ export function DealList({ deals, currency, canManage }: { deals: DealView[]; cu
             });
           }}
         >
-          <div><label className="label">{t("deals.payLabel")}</label><input className="input" required maxLength={80} value={pay.label} onChange={(e) => setPay({ ...pay, label: e.target.value })} /></div>
+          <label className="block"><span className="label">{t("deals.payLabel")}</span><input className="input" required maxLength={80} value={pay.label} onChange={(e) => setPay({ ...pay, label: e.target.value })} /></label>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className="label">{t("deals.amount")}</label><input className="input" required type="number" min={0} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></div>
-            <div><label className="label">{t("deals.due")}</label><input className="input" type="date" value={pay.dueDate} onChange={(e) => setPay({ ...pay, dueDate: e.target.value })} /></div>
+            <label className="block"><span className="label">{t("deals.amount")}</span><input className="input" required type="number" min={0} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></label>
+            <label className="block"><span className="label">{t("deals.due")}</span><input className="input" type="date" value={pay.dueDate} onChange={(e) => setPay({ ...pay, dueDate: e.target.value })} /></label>
           </div>
           <button className="btn-primary w-full">{t("common.save")}</button>
         </form>
@@ -213,7 +214,7 @@ export function Documents({ leadId, docs }: { leadId: string; docs: DocView[] })
   const [err, setErr] = useState<string | null>(null);
   return (
     <div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <select aria-label={t("docs.kind")} className="input w-auto py-1 text-xs" value={kind} onChange={(e) => setKind(e.target.value as (typeof DOC_KINDS)[number])}>
           {DOC_KINDS.map((k) => <option key={k} value={k}>{t(`docs.kind.${k}` as Key)}</option>)}
         </select>

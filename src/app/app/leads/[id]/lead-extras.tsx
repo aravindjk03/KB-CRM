@@ -14,7 +14,7 @@ export function WinChance({ prob, factors }: { prob: number | null; factors: { f
   const { t } = useT();
   if (prob == null) return null;
   const pct = Math.round(prob * 100);
-  const tone = pct >= 60 ? "text-emerald-600" : pct >= 30 ? "text-amber-600" : "text-rose-600";
+  const tone = pct >= 60 ? "text-emerald-700 dark:text-emerald-300" : pct >= 30 ? "text-amber-700 dark:text-amber-300" : "text-rose-700 dark:text-rose-300";
   return (
     <div className="rounded-md bg-background p-3">
       <div className="flex items-baseline justify-between"><span className="text-xs text-muted">{t("ml.win")}</span><span className={`text-xl font-semibold ${tone}`}>{pct}%</span></div>
@@ -34,7 +34,7 @@ export function Duplicates({ items }: { items: { id: string; other: { id: string
   if (!items.length) return null;
   return (
     <section className="card border-l-4 border-l-amber-500 p-5">
-      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Users className="h-4 w-4 text-amber-600" />{t("ml.dupTitle")}</h2>
+      <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Users className="h-4 w-4 text-amber-700 dark:text-amber-300" />{t("ml.dupTitle")}</h2>
       <ul className="space-y-3">
         {items.map((d) => (
           <li key={d.id} className="text-sm">
@@ -78,7 +78,7 @@ export function Messages({ items }: { items: { id: string; body: string; at: str
               >
                 {INTENTS.map((i) => <option key={i} value={i}>{t(`intentName.${i}` as Key)}</option>)}
               </select>
-              {m.labelled && <span className="text-emerald-600">✓</span>}
+              {m.labelled && <span className="text-emerald-700 dark:text-emerald-300">✓</span>}
             </div>
           </li>
         ))}
@@ -105,7 +105,7 @@ export function PrivacyActions({ leadId, isAdmin, isManager, anonymizedAt, holdU
           <button className="btn-secondary" onClick={() => setOpen(true)}><Download className="h-4 w-4" />{t("privacy.export")}</button>
           {isAdmin && (
             <button
-              className="btn-ghost text-rose-600"
+              className="btn-ghost text-rose-700 dark:text-rose-300"
               onClick={async () => {
                 if (!window.confirm(t("privacy.eraseConfirm"))) return;
                 setErr(null);
@@ -124,7 +124,7 @@ export function PrivacyActions({ leadId, isAdmin, isManager, anonymizedAt, holdU
         </div>
       )}
       {holdUntil && !anonymizedAt && <p className="mt-2 text-xs text-muted">{t("privacy.onHold", { date: new Date(holdUntil).toLocaleDateString() })}</p>}
-      {msg && <p className="mt-2 text-sm text-emerald-600">{msg}</p>}
+      {msg && <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">{msg}</p>}
       <ErrorText error={err} />
       <Modal open={open} onClose={() => setOpen(false)} title={t("privacy.chooseFormat")}>
         <div className="grid gap-3 sm:grid-cols-2">

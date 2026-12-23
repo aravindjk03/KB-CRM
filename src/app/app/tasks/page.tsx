@@ -32,13 +32,13 @@ export default async function TasksPage() {
           <ul className="divide-y divide-border">
             {open.map((task) => (
               <li key={task.id} className="flex items-start gap-3 py-3 text-sm">
-                <TaskCheck id={task.id} done={task.done} />
+                <TaskCheck id={task.id} done={task.done} title={task.title} />
                 <div className="min-w-0 flex-1">
                   <div>{task.title}</div>
                   <div className="text-xs text-muted">
                     {task.lead && <Link className="text-brand" href={`/app/leads/${task.lead.id}`}>{task.lead.name}</Link>}
                     {task.user && isManager(user) && <> · {task.user.name}</>}
-                    {task.dueAt && <span className={task.dueAt < new Date() ? " text-red-600" : ""}> · {t("dash.due", { t: timeAgo(task.dueAt, loc) })}</span>}
+                    {task.dueAt && <span className={task.dueAt < new Date() ? " text-red-700 dark:text-red-300" : ""}> · {t("dash.due", { t: timeAgo(task.dueAt, loc) })}</span>}
                   </div>
                 </div>
               </li>
@@ -49,7 +49,7 @@ export default async function TasksPage() {
       {done.length > 0 && (
         <Card title={t("tasks.recent")} className="mt-6">
           <ul className="space-y-2 text-sm text-muted">
-            {done.map((task) => <li key={task.id} className="flex gap-3"><TaskCheck id={task.id} done={task.done} /><span className="line-through">{task.title}</span></li>)}
+            {done.map((task) => <li key={task.id} className="flex gap-3"><TaskCheck id={task.id} done={task.done} title={task.title} /><span className="line-through">{task.title}</span></li>)}
           </ul>
         </Card>
       )}

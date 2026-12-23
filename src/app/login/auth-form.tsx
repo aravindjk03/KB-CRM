@@ -32,17 +32,17 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
     >
       {mode === "signup" && (
         <>
-          <div><label className="label">{t("auth.agencyName")}</label><input name="agencyName" required className="input" /></div>
-          <div><label className="label">{t("auth.yourName")}</label><input name="name" required className="input" /></div>
-          <div><label className="label">{t("auth.mobile")}</label><input name="phone" className="input" placeholder="+919876543210" /></div>
-          <div>
-            <label className="label">{t("auth.currency")}</label>
+          <label className="block"><span className="label">{t("auth.agencyName")}</span><input name="agencyName" required className="input" /></label>
+          <label className="block"><span className="label">{t("auth.yourName")}</span><input name="name" required className="input" /></label>
+          <label className="block"><span className="label">{t("auth.mobile")}</span><input name="phone" className="input" placeholder="+919876543210" /></label>
+          <label className="block">
+            <span className="label">{t("auth.currency")}</span>
             <select name="currency" className="input" defaultValue="INR">{["INR", "USD", "AED", "GBP", "EUR", "AUD", "SGD"].map((c) => <option key={c}>{c}</option>)}</select>
-          </div>
+          </label>
         </>
       )}
-      <div><label className="label">{t("auth.email")}</label><input name="email" type="email" required className="input" autoComplete="email" /></div>
-      <div><label className="label">{t("auth.password")}</label><input name="password" type="password" required minLength={mode === "signup" ? 8 : 1} className="input" autoComplete={mode === "signup" ? "new-password" : "current-password"} /></div>
+      <label className="block"><span className="label">{t("auth.email")}</span><input name="email" type="email" required className="input" autoComplete="email" /></label>
+      <label className="block"><span className="label">{t("auth.password")}</span><input name="password" type="password" required minLength={mode === "signup" ? 8 : 1} className="input" autoComplete={mode === "signup" ? "new-password" : "current-password"} /></label>
       {mode === "signup" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="demoData" defaultChecked /> {t("auth.loadDemo")}</label>}
       <ErrorText error={err} />
       <button className="btn-primary w-full py-2.5" disabled={busy}>{busy ? t("auth.wait") : mode === "login" ? t("auth.signIn") : t("auth.create")}</button>

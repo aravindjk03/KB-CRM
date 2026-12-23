@@ -33,7 +33,7 @@ export function CalendarFeed({ hasFeed }: { hasFeed: boolean }) {
         <p className="mt-3 text-xs text-muted">{t("cal.private")}</p>
         <div className="mt-4 flex gap-2">
           <button className="btn-ghost text-xs" onClick={() => load("POST")}>{url ? t("cal.rotate") : t("cal.enable")}</button>
-          {url && <button className="btn-ghost text-xs text-rose-600" onClick={() => load("DELETE")}>{t("cal.disable")}</button>}
+          {url && <button className="btn-ghost text-xs text-rose-700 dark:text-rose-300" onClick={() => load("DELETE")}>{t("cal.disable")}</button>}
         </div>
       </Modal>
     </>

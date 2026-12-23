@@ -7,6 +7,7 @@ import { LeadCaptureForm, EmiCalculator } from "@/components/public-forms";
 import { getT } from "@/i18n/server";
 import { PublicHeader } from "@/components/public-header";
 import { FileText, Landmark, Map as MapIcon, MapPin, Video } from "lucide-react";
+import { brandStyle } from "@/lib/brand";
 
 type P = { params: Promise<{ slug: string; id: string }> };
 
@@ -25,8 +26,8 @@ export default async function PublicProperty({ params }: P) {
   if (!p) notFound();
   await db.property.update({ where: { id: p.id }, data: { views: { increment: 1 } } });
   return (
-    <div className="min-h-screen" style={{ ["--brand" as string]: org.brandColor }}>
-      <PublicHeader org={org} nav={<Link href={`/p/${slug}`} className="text-sm text-white/80 hover:text-white">{t("pub.allListings")} →</Link>} />
+    <div className="min-h-screen" style={brandStyle(org.brandColor)}>
+      <PublicHeader org={org} nav={<Link href={`/p/${slug}`} className="text-sm font-medium text-brand hover:text-brand-strong">{t("pub.allListings")} →</Link>} />
       <main className="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           {p.images.length > 0 && (
@@ -39,7 +40,7 @@ export default async function PublicProperty({ params }: P) {
             <h1 className="text-3xl font-semibold">{p.title}</h1>
             <p className="mt-1 flex items-center gap-1 text-muted"><MapPin className="h-4 w-4" />{p.locality}, {p.city}</p>
             <p className="mt-3 text-2xl font-bold text-brand">{money(p.price, org.currency)}{p.listingType === "RENT" && <span className="text-base font-normal text-muted">{t("props.perMonth")}</span>}</p>
-            {p.status !== "AVAILABLE" && <p className="mt-2 font-medium text-amber-600">{t("pub.unavailable", { s: p.status.toLowerCase().replace("_", " ") })}</p>}
+            {p.status !== "AVAILABLE" && <p className="mt-2 font-medium text-amber-700 dark:text-amber-300">{t("pub.unavailable", { s: p.status.toLowerCase().replace("_", " ") })}</p>}
           </div>
           <div className="card grid grid-cols-2 gap-4 p-5 text-sm sm:grid-cols-4">
             <div><div className="text-muted">{t("pub.type")}</div><div className="font-medium capitalize">{p.propertyType}</div></div>

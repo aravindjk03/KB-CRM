@@ -82,7 +82,7 @@ model Organization {
   subscriptionStatus   String?
   currency             String    @default("INR")
   timezone             String    @default("Asia/Kolkata")
-  brandColor           String    @default("#1d4ed8")
+  brandColor           String    @default("#c2410c")
   logoUrl              String?
   // Automation + AI configuration (see lib/settings.ts for shape)
   settings             Json      @default("{}")

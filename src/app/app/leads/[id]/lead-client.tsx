@@ -15,7 +15,7 @@ export function LeadActions({ lead }: { lead: LeadLite }) {
   const [composer, setComposer] = useState(false);
   const [visit, setVisit] = useState(false);
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap xl:justify-end [&>*:first-child]:col-span-2 sm:[&>*:first-child]:col-span-1">
       <ActionButton className="btn-primary" action={() => api(`/api/leads/${lead.id}/call`, "POST", { mode: "ai" })} confirm={t("lead.aiCallConfirm")}>
         <Bot className="h-4 w-4" />{t("lead.aiCall")}
       </ActionButton>
@@ -47,13 +47,13 @@ function Composer({ open, onClose, lead }: { open: boolean; onClose: () => void;
       <div className="space-y-3">
         <div className="flex gap-1">
           {(["WHATSAPP", "SMS", "EMAIL"] as const).map((c) => (
-            <button key={c} className={`btn ${channel === c ? "bg-brand text-white" : "btn-ghost"}`} onClick={() => setChannel(c)}>{c === "WHATSAPP" ? "WhatsApp" : c === "SMS" ? "SMS" : "Email"}</button>
+            <button key={c} className={`btn ${channel === c ? "bg-brand text-white dark:text-[#1c1917]" : "btn-ghost"}`} onClick={() => setChannel(c)}>{c === "WHATSAPP" ? "WhatsApp" : c === "SMS" ? "SMS" : "Email"}</button>
           ))}
         </div>
-        {channel === "EMAIL" && <input className="input" placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />}
+        {channel === "EMAIL" && <input aria-label="Subject" className="input" placeholder="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />}
         <textarea className="input" rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("lead.msgPh")} />
         <div className="flex gap-2">
-          <input className="input" placeholder={t("lead.goalPh")} value={goal} onChange={(e) => setGoal(e.target.value)} />
+          <input aria-label={t("lead.goalPh")} className="input" placeholder={t("lead.goalPh")} value={goal} onChange={(e) => setGoal(e.target.value)} />
           <button
             className="btn-secondary shrink-0"
             disabled={busy !== null}
@@ -124,14 +124,14 @@ function VisitForm({ open, onClose, leadId }: { open: boolean; onClose: () => vo
           }
         }}
       >
-        <div><label className="label">{t("lead.visitWhen")}</label><input type="datetime-local" required className="input" value={when} onChange={(e) => setWhen(e.target.value)} /></div>
-        <div>
-          <label className="label">{t("lead.visitProperty")}</label>
+        <label className="block"><span className="label">{t("lead.visitWhen")}</span><input type="datetime-local" required className="input" value={when} onChange={(e) => setWhen(e.target.value)} /></label>
+        <label className="block">
+          <span className="label">{t("lead.visitProperty")}</span>
           <select className="input" value={propertyId} onChange={(e) => setPropertyId(e.target.value)}>
             <option value="">{t("lead.visitGeneral")}</option>
             {props.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
           </select>
-        </div>
+        </label>
         <p className="text-xs text-muted">{t("lead.visitHint")}</p>
         <ErrorText error={err} />
         <button className="btn-primary w-full">{t("lead.bookVisit")}</button>
@@ -204,7 +204,7 @@ export function NoteBox({ leadId }: { leadId: string }) {
           <Sparkles className="h-4 w-4" />{busy ? t("common.working") : t("lead.saveAi")}
         </button>
       </div>
-      {info && <p className="mt-2 text-sm text-emerald-600">{info}</p>}
+      {info && <p className="mt-2 text-sm text-emerald-700 dark:text-emerald-300">{info}</p>}
       <ErrorText error={err} />
     </section>
   );
@@ -284,33 +284,33 @@ export function LeadEditor({ lead, agents, currency }: { lead: FullLead; agents:
           }
         }}
       >
-        <div className="col-span-2"><label className="label">{t("leads.fName")}</label><input name="name" defaultValue={lead.name} className="input" /></div>
-        <div><label className="label">{t("leads.fPhone")}</label><input name="phone" defaultValue={lead.phone ?? ""} className="input" /></div>
-        <div><label className="label">{t("leads.fEmail")}</label><input name="email" defaultValue={lead.email ?? ""} className="input" /></div>
-        <div>
-          <label className="label">{t("leads.colStage")}</label>
+        <label className="block col-span-2"><span className="label">{t("leads.fName")}</span><input name="name" defaultValue={lead.name} className="input" /></label>
+        <label className="block"><span className="label">{t("leads.fPhone")}</span><input name="phone" defaultValue={lead.phone ?? ""} className="input" /></label>
+        <label className="block"><span className="label">{t("leads.fEmail")}</span><input name="email" defaultValue={lead.email ?? ""} className="input" /></label>
+        <label className="block">
+          <span className="label">{t("leads.colStage")}</span>
           <select name="stage" defaultValue={lead.stage} className="input">{STAGES.map((s) => <option key={s} value={s}>{t(`stage.${s}` as Key)}</option>)}</select>
-        </div>
-        <div>
-          <label className="label">{t("leads.fIntent")}</label>
+        </label>
+        <label className="block">
+          <span className="label">{t("leads.fIntent")}</span>
           <select name="intent" defaultValue={lead.intent ?? ""} className="input"><option value="">—</option>{(["buy", "rent", "sell", "invest"] as const).map((i) => <option key={i} value={i}>{t(`intent.${i}`)}</option>)}</select>
-        </div>
-        <div><label className="label">{t("leads.fBudgetMin")}</label><input name="budgetMin" type="number" defaultValue={lead.budgetMin ?? ""} className="input" /></div>
-        <div><label className="label">{t("leads.fBudgetMax")}</label><input name="budgetMax" type="number" defaultValue={lead.budgetMax ?? ""} className="input" /></div>
-        <div className="col-span-2"><label className="label">{t("leads.fAreas")}</label><input name="locations" defaultValue={lead.locations.join(", ")} className="input" /></div>
-        <div><label className="label">{t("leads.fTypes")}</label><input name="propertyTypes" defaultValue={lead.propertyTypes.join(", ")} className="input" placeholder="apartment, villa" /></div>
-        <div><label className="label">{t("leads.fBedrooms")}</label><input name="bedrooms" type="number" defaultValue={lead.bedrooms ?? ""} className="input" /></div>
-        <div><label className="label">{t("leads.fTimeline")}</label><input name="timeline" defaultValue={lead.timeline ?? ""} className="input" /></div>
-        <div>
-          <label className="label">{t("leads.fLoan")}</label>
+        </label>
+        <label className="block"><span className="label">{t("leads.fBudgetMin")}</span><input name="budgetMin" type="number" defaultValue={lead.budgetMin ?? ""} className="input" /></label>
+        <label className="block"><span className="label">{t("leads.fBudgetMax")}</span><input name="budgetMax" type="number" defaultValue={lead.budgetMax ?? ""} className="input" /></label>
+        <label className="block col-span-2"><span className="label">{t("leads.fAreas")}</span><input name="locations" defaultValue={lead.locations.join(", ")} className="input" /></label>
+        <label className="block"><span className="label">{t("leads.fTypes")}</span><input name="propertyTypes" defaultValue={lead.propertyTypes.join(", ")} className="input" placeholder="apartment, villa" /></label>
+        <label className="block"><span className="label">{t("leads.fBedrooms")}</span><input name="bedrooms" type="number" defaultValue={lead.bedrooms ?? ""} className="input" /></label>
+        <label className="block"><span className="label">{t("leads.fTimeline")}</span><input name="timeline" defaultValue={lead.timeline ?? ""} className="input" /></label>
+        <label className="block">
+          <span className="label">{t("leads.fLoan")}</span>
           <select name="needsLoan" defaultValue={lead.needsLoan == null ? "" : lead.needsLoan ? "yes" : "no"} className="input"><option value="">{t("common.unknown")}</option><option value="yes">{t("common.yes")}</option><option value="no">{t("common.no")}</option></select>
-        </div>
-        <div className="col-span-2"><label className="label">{t("leads.fFollowUp")}</label><input name="nextFollowUpAt" type="datetime-local" defaultValue={lead.nextFollowUpAt ? lead.nextFollowUpAt.slice(0, 16) : ""} className="input" /></div>
+        </label>
+        <label className="block col-span-2"><span className="label">{t("leads.fFollowUp")}</span><input name="nextFollowUpAt" type="datetime-local" defaultValue={lead.nextFollowUpAt ? lead.nextFollowUpAt.slice(0, 16) : ""} className="input" /></label>
         {agents.length > 0 && (
-          <div className="col-span-2">
-            <label className="label">{t("leads.fAgent")}</label>
+          <label className="block col-span-2">
+            <span className="label">{t("leads.fAgent")}</span>
             <select name="assignedToId" defaultValue={lead.assignedToId ?? ""} className="input"><option value="">{t("common.unassigned")}</option>{agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-          </div>
+          </label>
         )}
         <div className="col-span-2 grid grid-cols-2 gap-1 text-sm">
           <label className="flex items-center gap-2"><input type="checkbox" name="consentCall" defaultChecked={lead.consentCall} /> {t("leads.okCall")}</label>
@@ -335,7 +335,7 @@ export function ShareProperty({ leadId, properties }: { leadId: string; properti
     <>
       <button className="text-xs font-medium text-brand" onClick={() => setOpen(true)}>{t("lead.sendProperty")} →</button>
       <Modal open={open} onClose={() => setOpen(false)} title={t("lead.shareTitle")}>
-        <select className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
+        <select aria-label={t("deals.property")} className="input" value={pid} onChange={(e) => setPid(e.target.value)}>
           <option value="">{t("lead.shareChoose")}</option>
           {properties.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
         </select>

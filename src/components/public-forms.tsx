@@ -54,28 +54,28 @@ export function LeadCaptureForm({ slug, propertyId, referral, source = "website"
         }
       }}
     >
-      <input name="name" required maxLength={120} placeholder={t("pub.name")} className="input" />
-      <input name="phone" required maxLength={30} type="tel" placeholder={t("pub.mobile")} className="input" />
-      <input name="email" type="email" maxLength={200} placeholder={t("pub.emailOpt")} className="input" />
+      <input name="name" required maxLength={120} aria-label={t("pub.name")} placeholder={t("pub.name")} className="input" />
+      <input name="phone" required maxLength={30} type="tel" aria-label={t("pub.mobile")} placeholder={t("pub.mobile")} className="input" />
+      <input name="email" type="email" maxLength={200} aria-label={t("pub.emailOpt")} placeholder={t("pub.emailOpt")} className="input" />
       <label className="block"><span className="label">{t("pub.prefLang")}</span>
         <select name="language" defaultValue={lang} className="input"><option value="en">English</option><option value="hi">हिन्दी (Hindi)</option><option value="ta">தமிழ் (Tamil)</option></select>
       </label>
       {!compact && (
         <>
           <div className="grid grid-cols-2 gap-3">
-            <select name="intent" className="input" defaultValue="buy">{(["buy", "rent", "sell", "invest"] as const).map((i) => <option key={i} value={i}>{t(`intent.${i}`)}</option>)}</select>
-            <select name="timeline" className="input" defaultValue=""><option value="">{t("pub.when")}</option><option value="immediate">{t("pub.whenNow")}</option><option value="1-3 months">{t("pub.when13")}</option><option value="3-6 months">{t("pub.when36")}</option><option value="exploring">{t("pub.whenExploring")}</option></select>
+            <select name="intent" aria-label={t("leads.fIntent")} className="input" defaultValue="buy">{(["buy", "rent", "sell", "invest"] as const).map((i) => <option key={i} value={i}>{t(`intent.${i}`)}</option>)}</select>
+            <select name="timeline" aria-label={t("pub.when")} className="input" defaultValue=""><option value="">{t("pub.when")}</option><option value="immediate">{t("pub.whenNow")}</option><option value="1-3 months">{t("pub.when13")}</option><option value="3-6 months">{t("pub.when36")}</option><option value="exploring">{t("pub.whenExploring")}</option></select>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <input name="location" maxLength={80} placeholder={t("pub.area")} className="input" />
-            <input name="budget" type="number" min="0" placeholder={t("pub.budget")} className="input" />
+            <input name="location" maxLength={80} aria-label={t("pub.area")} placeholder={t("pub.area")} className="input" />
+            <input name="budget" type="number" min="0" aria-label={t("pub.budget")} placeholder={t("pub.budget")} className="input" />
           </div>
-          <textarea name="notes" maxLength={1000} rows={2} placeholder={t("pub.more")} className="input" />
+          <textarea name="notes" maxLength={1000} rows={2} aria-label={t("pub.more")} placeholder={t("pub.more")} className="input" />
         </>
       )}
       <input name="website" tabIndex={-1} autoComplete="off" className="absolute -left-[9999px]" aria-hidden />
       <label className="flex items-start gap-2 text-xs text-muted"><input type="checkbox" name="consent" defaultChecked required className="mt-0.5" /> {t("pub.consent")}</label>
-      {err && <p className="text-sm text-red-600">{err}</p>}
+      {err && <p className="text-sm text-red-700 dark:text-red-300">{err}</p>}
       <button className="btn-primary w-full py-3" disabled={state === "busy"}>{state === "busy" ? t("pub.sending") : cta ?? t("pub.callBack")}</button>
     </form>
   );
@@ -105,7 +105,7 @@ export function EmiCalculator({ price, currency }: { price: number; currency: st
       </div>
       <label className="block">{t("pub.income")}<input className="input mt-1" type="number" value={income} onChange={(e) => setIncome(e.target.value)} /></label>
       {affordable !== null && (
-        <p className={affordable ? "text-emerald-600" : "text-amber-600"}>
+        <p className={affordable ? "text-emerald-700 dark:text-emerald-300" : "text-amber-700 dark:text-amber-300"}>
           {affordable ? `✓ ${t("pub.affordable")}` : t("pub.notAffordable", { a: fmt((Number(income) * 0.5 * (Math.pow(1 + r, n) - 1)) / (r * Math.pow(1 + r, n))) })}
         </p>
       )}

@@ -44,7 +44,7 @@ export function LanguageSwitcher({ variant = "light" }: { variant?: "light" | "d
           aria-pressed={lang === l}
           className={`rounded-md px-2 py-1 font-medium transition ${
             lang === l
-              ? variant === "dark" ? "bg-white text-slate-900" : "bg-brand text-white"
+              ? variant === "dark" ? "bg-white text-stone-900" : "bg-brand text-white shadow-sm dark:text-[#1c1917]"
               : variant === "dark" ? "text-white/70 hover:text-white" : "text-muted hover:text-foreground"
           }`}
         >

@@ -5,7 +5,8 @@ import { subscriptionActive, billingEnabled } from "@/lib/billing";
 import { daysUntil } from "@/lib/format";
 import { getT } from "@/i18n/server";
 import { LanguageSwitcher } from "@/i18n/client";
-import { Sidebar, MobileNav, UserMenu, Notifications, type NavGroup } from "./shell";
+import { Sidebar, MobileNav, BottomNav, UserMenu, Notifications, type NavGroup } from "./shell";
+import { brandStyle } from "@/lib/brand";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -43,46 +44,47 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   ];
   const trialDays = org.plan === "TRIAL" && org.trialEndsAt ? daysUntil(org.trialEndsAt) : null;
   const brand = (
-    <Link href="/app" className="flex items-center gap-3">
+    <Link href="/app" className="flex min-w-0 items-center gap-3">
       {org.logoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={org.logoUrl} alt="" className="h-9 w-9 rounded-md bg-white object-contain p-0.5" />
+        <img src={org.logoUrl} alt="" className="h-9 w-9 shrink-0 rounded-lg border border-border bg-white object-contain p-0.5" />
       ) : (
-        <div className="flex h-9 w-9 items-center justify-center rounded-md bg-gradient-to-br from-brand to-blue-900 text-sm font-bold text-white ring-1 ring-white/20">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-accent to-brand text-sm font-bold text-white shadow-[0_2px_8px_-2px_rgb(234_88_12/0.5)]">
           {org.name.slice(0, 2).toUpperCase()}
         </div>
       )}
       <div className="min-w-0">
-        <div className="truncate text-sm font-semibold text-white">{org.name}</div>
-        <div className="text-[11px] tracking-wide text-white/50">PropPulse CRM</div>
+        <div className="truncate text-sm font-semibold">{org.name}</div>
+        <div className="text-[11px] tracking-wide text-muted">PropPulse CRM</div>
       </div>
     </Link>
   );
+  const quick = [groups[0].items[0], groups[0].items[1], groups[0].items[2], groups[0].items.find((i) => i.icon === "visits")!].filter(Boolean);
   return (
-    <div className="flex min-h-screen" style={{ ["--brand" as string]: org.brandColor }}>
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col bg-navy px-3 py-5 lg:flex">
-        <div className="mb-6 px-2">{brand}</div>
+    <div className="flex min-h-screen" style={brandStyle(org.brandColor)}>
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col gap-6 border-r border-border bg-card px-3 py-5 lg:flex">
+        <div className="px-2">{brand}</div>
         <Sidebar groups={groups} />
-        <div className="mt-auto space-y-3 px-1">
-          <UserMenu name={user.name} role={user.role} signOut={t("nav.signOut")} />
-        </div>
+        <UserMenu name={user.name} role={user.role} signOut={t("nav.signOut")} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-card/95 px-4 backdrop-blur md:px-8">
-          <div className="flex items-center gap-3 lg:hidden">
-            <MobileNav groups={groups} brand={brand} />
+        <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 border-b border-border px-4 sm:h-14 md:px-8">
+          {/* the blur sits on its own layer: on the header itself it would trap the fixed drawer inside */}
+          <div className="absolute inset-0 -z-10 bg-card/85 backdrop-blur-md" aria-hidden />
+          <div className="flex min-w-0 items-center gap-3 lg:hidden">
+            <MobileNav groups={groups} brand={brand} footer={<UserMenu name={user.name} role={user.role} signOut={t("nav.signOut")} />} />
             <span className="truncate text-sm font-semibold">{org.name}</span>
           </div>
           <div className="hidden text-sm lg:block">
             {billingEnabled() && !subscriptionActive(org) ? (
-              <Link href="/app/settings?tab=billing" className="font-medium text-red-600">{t("nav.subscriptionInactive")} →</Link>
+              <Link href="/app/settings?tab=billing" className="font-medium text-red-700 dark:text-red-300">{t("nav.subscriptionInactive")} →</Link>
             ) : trialDays !== null ? (
-              <Link href="/app/settings?tab=billing" className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800 ring-1 ring-amber-200 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-900">
-                {t("nav.trialLeft", { n: trialDays })} · <span className="underline">{t("nav.upgrade")}</span>
+              <Link href="/app/settings?tab=billing" className="inline-flex items-center gap-2 rounded-full bg-brand-soft px-3 py-1 text-xs font-medium text-brand-strong ring-1 ring-brand-tint dark:text-brand">
+                {t("nav.trialLeft", { n: trialDays })} · <span className="underline underline-offset-2">{t("nav.upgrade")}</span>
               </Link>
             ) : null}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <LanguageSwitcher />
             {isAdmin(user) && (
               <Link href={`/p/${org.slug}`} target="_blank" className="btn-ghost hidden text-xs xl:inline-flex">{t("nav.publicListings")} ↗</Link>
@@ -90,8 +92,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <Notifications initialUnread={unread} />
           </div>
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
+        <main className="animate-in mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-28 md:px-8 md:py-8">{children}</main>
       </div>
+      <BottomNav items={quick} moreLabel={t("nav.more")} groups={groups} brand={brand} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { contrastOnWhite } from "@/lib/brand";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, ActionButton, CopyField, ErrorText, Modal } from "@/components/client";
@@ -23,7 +24,7 @@ function useSaver() {
   };
   const status = (
     <>
-      {msg && <span className="ml-3 text-sm text-emerald-600">{msg}</span>}
+      {msg && <span className="ml-3 text-sm text-emerald-700 dark:text-emerald-300">{msg}</span>}
       <ErrorText error={err} />
     </>
   );
@@ -32,6 +33,7 @@ function useSaver() {
 
 export function General({ org }: { org: { name: string; currency: string; timezone: string; brandColor: string; logoUrl: string | null } }) {
   const { save, status } = useSaver();
+  const [brand, setBrand] = useState(org.brandColor);
   return (
     <section className="card p-5">
       <h2 className="mb-4 text-sm font-semibold">Agency</h2>
@@ -43,14 +45,14 @@ export function General({ org }: { org: { name: string; currency: string; timezo
           save(() => api("/api/settings", "PATCH", f));
         }}
       >
-        <div className="col-span-2"><label className="label">Agency name</label><input name="name" defaultValue={org.name} className="input" /></div>
-        <div>
-          <label className="label">Currency</label>
+        <label className="block col-span-2"><span className="label">Agency name</span><input name="name" defaultValue={org.name} className="input" /></label>
+        <label className="block">
+          <span className="label">Currency</span>
           <select name="currency" defaultValue={org.currency} className="input">{["INR", "USD", "AED", "GBP", "EUR", "AUD", "SGD", "CAD"].map((c) => <option key={c}>{c}</option>)}</select>
-        </div>
-        <div><label className="label">Timezone</label><input name="timezone" defaultValue={org.timezone} className="input" placeholder="Asia/Kolkata" /></div>
-        <div><label className="label">Brand colour</label><input name="brandColor" type="color" defaultValue={org.brandColor} className="input h-10 p-1" /></div>
-        <div><label className="label">Logo URL</label><input name="logoUrl" type="url" defaultValue={org.logoUrl ?? ""} className="input" /></div>
+        </label>
+        <label className="block"><span className="label">Timezone</span><input name="timezone" defaultValue={org.timezone} className="input" placeholder="Asia/Kolkata" /></label>
+        <label className="block"><span className="label">Brand colour</span><input name="brandColor" type="color" value={brand} onChange={(e) => setBrand(e.target.value)} className="input h-10 p-1" />{contrastOnWhite(brand) < 4.5 && <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">This colour is light: white button text will be hard to read. Try a darker shade.</p>}</label>
+        <label className="block"><span className="label">Logo URL</span><input name="logoUrl" type="url" defaultValue={org.logoUrl ?? ""} className="input" /></label>
         <div className="col-span-2"><button className="btn-primary">Save</button>{status}</div>
       </form>
     </section>
@@ -77,10 +79,10 @@ function ChangePassword() {
       }}
     >
       <h3 className="text-sm font-semibold">{t("profile.password")}</h3>
-      <div><label className="label">{t("profile.current")}</label><input name="current" type="password" required autoComplete="current-password" className="input" /></div>
-      <div><label className="label">{t("profile.new")}</label><input name="next" type="password" required minLength={8} autoComplete="new-password" className="input" /></div>
+      <label className="block"><span className="label">{t("profile.current")}</span><input name="current" type="password" required autoComplete="current-password" className="input" /></label>
+      <label className="block"><span className="label">{t("profile.new")}</span><input name="next" type="password" required minLength={8} autoComplete="new-password" className="input" /></label>
       <div><button className="btn-secondary">{t("profile.update")}</button>{status}</div>
-      {done && <p className="text-sm text-emerald-600">{t("profile.changed")}</p>}
+      {done && <p className="text-sm text-emerald-700 dark:text-emerald-300">{t("profile.changed")}</p>}
     </form>
   );
 }
@@ -100,10 +102,10 @@ export function MyProfile({ user }: { user: { id: string; name: string; phone: s
           save(() => api(`/api/team/${user.id}`, "PATCH", { name: f.get("name"), phone: f.get("phone") || null, areas: list("areas"), languages: list("languages") }));
         }}
       >
-        <div><label className="label">Name</label><input name="name" defaultValue={user.name} className="input" /></div>
-        <div><label className="label">Mobile (E.164, e.g. +919876543210)</label><input name="phone" defaultValue={user.phone ?? ""} className="input" /></div>
-        <div><label className="label">Areas I cover</label><input name="areas" defaultValue={user.areas.join(", ")} className="input" /></div>
-        <div><label className="label">Languages</label><input name="languages" defaultValue={user.languages.join(", ")} className="input" /></div>
+        <label className="block"><span className="label">Name</span><input name="name" defaultValue={user.name} className="input" /></label>
+        <label className="block"><span className="label">Mobile (E.164, e.g. +919876543210)</span><input name="phone" defaultValue={user.phone ?? ""} className="input" /></label>
+        <label className="block"><span className="label">Areas I cover</span><input name="areas" defaultValue={user.areas.join(", ")} className="input" /></label>
+        <label className="block"><span className="label">Languages</span><input name="languages" defaultValue={user.languages.join(", ")} className="input" /></label>
         <div><button className="btn-primary">Save</button>{status}</div>
       </form>
       <ChangePassword />
@@ -138,9 +140,9 @@ export function Integrations({ status, channels, urls }: { status: Record<string
               <div key={f.key}>
                 <label className="label flex items-center gap-2">
                   {f.label}
-                  {status[f.key] ? <span className="text-emerald-600">● your key</span> : status[`${f.key}_platform`] ? <span className="text-blue-600">● platform default</span> : <span className="text-amber-600">○ not set</span>}
+                  {status[f.key] ? <span className="text-emerald-700 dark:text-emerald-300">● your key</span> : status[`${f.key}_platform`] ? <span className="text-sky-700 dark:text-sky-300">● platform default</span> : <span className="text-amber-700 dark:text-amber-300">○ not set</span>}
                 </label>
-                <input type="password" autoComplete="off" className="input" placeholder={status[f.key] ? "•••••••• (set — type to replace)" : ""} value={vals[f.key] ?? ""} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} />
+                <input type="password" autoComplete="off" aria-label={f.label} className="input" placeholder={status[f.key] ? "•••••••• (set — type to replace)" : ""} value={vals[f.key] ?? ""} onChange={(e) => setVals({ ...vals, [f.key]: e.target.value })} />
                 <p className="mt-1 text-[11px] text-muted">{f.help}</p>
               </div>
             ))}
@@ -178,9 +180,9 @@ function ChannelNumbers({ channels }: { channels: { twilioPhoneNumber?: string; 
           save(() => api("/api/settings", "PATCH", { settings: { channels: f } }));
         }}
       >
-        <div><label className="label">Calling / SMS number (E.164)</label><input name="twilioPhoneNumber" defaultValue={channels.twilioPhoneNumber ?? ""} className="input" placeholder="+14155550123" /></div>
-        <div><label className="label">WhatsApp sender (E.164)</label><input name="twilioWhatsappNumber" defaultValue={channels.twilioWhatsappNumber ?? ""} className="input" placeholder="+14155238886" /></div>
-        <div><label className="label">Email “from” address</label><input name="emailFrom" type="email" defaultValue={channels.emailFrom ?? ""} className="input" placeholder="hello@youragency.com" /></div>
+        <label className="block"><span className="label">Calling / SMS number (E.164)</span><input name="twilioPhoneNumber" defaultValue={channels.twilioPhoneNumber ?? ""} className="input" placeholder="+14155550123" /></label>
+        <label className="block"><span className="label">WhatsApp sender (E.164)</span><input name="twilioWhatsappNumber" defaultValue={channels.twilioWhatsappNumber ?? ""} className="input" placeholder="+14155238886" /></label>
+        <label className="block"><span className="label">Email “from” address</span><input name="emailFrom" type="email" defaultValue={channels.emailFrom ?? ""} className="input" placeholder="hello@youragency.com" /></label>
         <p className="text-[11px] text-muted">Leave blank to use the platform’s shared numbers (SaaS mode).</p>
         <button className="btn-primary">Save</button>
         {status}
@@ -202,7 +204,7 @@ export function Team({ users, meId }: { users: TeamUser[]; meId: string }) {
         <h2 className="text-sm font-semibold">Team ({users.filter((u) => u.active).length} active)</h2>
         <button className="btn-primary" onClick={() => setOpen(true)}>+ Add member</button>
       </div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto" tabIndex={0}>
         <table className="w-full min-w-[640px] text-sm">
           <thead className="text-left text-xs text-muted"><tr><th className="py-2">Name</th><th>Role</th><th>Phone</th><th>Areas</th><th></th></tr></thead>
           <tbody className="divide-y divide-border">
@@ -257,13 +259,13 @@ export function Team({ users, meId }: { users: TeamUser[]; meId: string }) {
             }
           }}
         >
-          <div className="col-span-2"><label className="label">Name</label><input name="name" required className="input" /></div>
-          <div><label className="label">Email</label><input name="email" type="email" required className="input" /></div>
-          <div><label className="label">Mobile</label><input name="phone" className="input" /></div>
-          <div><label className="label">Role</label><select name="role" className="input" defaultValue="AGENT">{["AGENT", "TELECALLER", "MANAGER", "ADMIN"].map((r) => <option key={r}>{r}</option>)}</select></div>
-          <div><label className="label">Temporary password</label><input name="password" type="text" minLength={8} required className="input" /></div>
-          <div className="col-span-2"><label className="label">Areas (for routing)</label><input name="areas" className="input" /></div>
-          <div className="col-span-2"><label className="label">Languages</label><input name="languages" className="input" /></div>
+          <label className="block col-span-2"><span className="label">Name</span><input name="name" required className="input" /></label>
+          <label className="block"><span className="label">Email</span><input name="email" type="email" required className="input" /></label>
+          <label className="block"><span className="label">Mobile</span><input name="phone" className="input" /></label>
+          <label className="block"><span className="label">Role</span><select name="role" className="input" defaultValue="AGENT">{["AGENT", "TELECALLER", "MANAGER", "ADMIN"].map((r) => <option key={r}>{r}</option>)}</select></label>
+          <label className="block"><span className="label">Temporary password</span><input name="password" type="text" minLength={8} required className="input" /></label>
+          <label className="block col-span-2"><span className="label">Areas (for routing)</span><input name="areas" className="input" /></label>
+          <label className="block col-span-2"><span className="label">Languages</span><input name="languages" className="input" /></label>
           <div className="col-span-2"><ErrorText error={err} /><button className="btn-primary w-full">Add member</button></div>
         </form>
       </Modal>
@@ -282,7 +284,7 @@ export function ApiKeys({ keys }: { keys: { id: string; name: string; prefix: st
         {keys.map((k) => (
           <li key={k.id} className="flex items-center justify-between gap-2">
             <span><b>{k.name}</b> <code className="text-xs text-muted">{k.prefix}…</code> <span className="text-xs text-muted">{k.lastUsedAt ? `used ${new Date(k.lastUsedAt).toLocaleDateString()}` : "never used"}</span></span>
-            <ActionButton className="btn-ghost text-xs text-red-600" confirm="Revoke this key? Integrations using it will stop working." action={() => api(`/api/apikeys/${k.id}`, "DELETE")}>Revoke</ActionButton>
+            <ActionButton className="btn-ghost text-xs text-red-700 dark:text-red-300" confirm="Revoke this key? Integrations using it will stop working." action={() => api(`/api/apikeys/${k.id}`, "DELETE")}>Revoke</ActionButton>
           </li>
         ))}
       </ul>
@@ -302,7 +304,7 @@ export function Webhooks({ hooks }: { hooks: { id: string; url: string; events: 
     <div className="space-y-3">
       {hooks.map((h) => (
         <div key={h.id} className="rounded-lg border border-border p-3 text-sm">
-          <div className="flex items-center justify-between gap-2"><code className="break-all text-xs">{h.url}</code><ActionButton className="btn-ghost text-xs text-red-600" action={() => api(`/api/webhook-endpoints/${h.id}`, "DELETE")}>Delete</ActionButton></div>
+          <div className="flex items-center justify-between gap-2"><code className="break-all text-xs">{h.url}</code><ActionButton className="btn-ghost text-xs text-red-700 dark:text-red-300" action={() => api(`/api/webhook-endpoints/${h.id}`, "DELETE")}>Delete</ActionButton></div>
           <div className="mt-2"><CopyField label="Signing secret" value={h.secret} /></div>
         </div>
       ))}

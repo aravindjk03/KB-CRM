@@ -1,30 +1,69 @@
 @import "tailwindcss";
 
-/* Corporate design tokens */
-:root {
-  --background: #f4f6fa;
-  --foreground: #0f1b2d;
+/* dark: follows the system, except inside .light-only (the marketing page is always orange-on-white) */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    &:not(.light-only, .light-only *) { @slot; }
+  }
+}
+
+/*
+ * PropPulse design tokens — "Ember" theme (orange on warm white).
+ *
+ * Colour psychology, applied with the 60-30-10 rule:
+ *  - 60%  warm white / paper surfaces: calm, spacious, trustworthy — lets data breathe.
+ *  - 30%  warm charcoal ink for text and structure: authority, seriousness, legibility.
+ *  - 10%  orange for action: energy, enthusiasm, urgency — reserved for primary buttons,
+ *         the active place in navigation, focus, and the numbers that need attention.
+ *  Green is kept strictly for money received / success, red only for risk and overdue,
+ *  so orange never has to compete with an alarm colour.
+ *
+ * Contrast (WCAG 2.2): --brand #C2410C on white 5.18:1 (AA for text and buttons);
+ * --foreground 17.5:1; --muted 6.0:1. The vivid #F97316 is decoration only (bars, rings, glows).
+ */
+:root, .light-only {
+  --background: #faf8f6;
+  --foreground: #1c1917;
   --card: #ffffff;
-  --muted: #5b6b82;
-  --border: #e3e8f0;
-  --brand: #1d4ed8;
-  --navy: #0b1b33;
-  --navy-2: #12264a;
-  --gold: #b8892f;
-  --ring: rgb(29 78 216 / 0.18);
+  --muted: #6b6158;
+  --border: #ece6e0;
+  --border-strong: #ddd3ca;
+  --brand: #c2410c;
+  --brand-strong: #9a3412;
+  --accent: #f97316;
+  --brand-soft: #fff4ec;
+  --brand-tint: #ffe8d6;
+  --navy: #1f1611;   /* "ink": warm near-black for contrast bands (kept name for compatibility) */
+  --navy-2: #2d2019;
+  --gold: #fb923c;   /* accent on dark surfaces */
+  --ring: rgb(249 115 22 / 0.28);
+  --shadow-sm: 0 1px 2px rgb(28 25 23 / 0.04), 0 1px 1px rgb(28 25 23 / 0.03);
+  --shadow-md: 0 4px 16px -4px rgb(28 25 23 / 0.08), 0 2px 4px -2px rgb(28 25 23 / 0.05);
+  --shadow-lg: 0 24px 48px -12px rgb(28 25 23 / 0.18);
+  --radius: 0.625rem;
+  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a1220;
-    --foreground: #e6ebf3;
-    --card: #101b2e;
-    --muted: #93a3bb;
-    --border: #1e2b42;
-    --brand: #5b8cff;
-    --navy: #070f1d;
-    --navy-2: #0e1a30;
-    --ring: rgb(91 140 255 / 0.25);
+    --background: #120e0b;
+    --foreground: #f5efe9;
+    --card: #1b1512;
+    --muted: #b3a69a;
+    --border: #2e241e;
+    --border-strong: #3d3028;
+    --brand: #fb923c;      /* 7.7:1 on ink */
+    --brand-strong: #fdba74;
+    --accent: #fb923c;
+    --brand-soft: #2a1a10;
+    --brand-tint: #3a2214;
+    --navy: #0c0907;
+    --navy-2: #17110d;
+    --ring: rgb(251 146 60 / 0.32);
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-md: 0 4px 16px -4px rgb(0 0 0 / 0.5);
+    --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6);
+    color-scheme: dark;
   }
 }
 
@@ -38,44 +77,77 @@
   --color-navy: var(--navy);
   --color-navy-2: var(--navy-2);
   --color-gold: var(--gold);
+  --color-accent: var(--accent);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-tint: var(--brand-tint);
+  --color-border-strong: var(--border-strong);
   --font-sans: "Inter", "Noto Sans Devanagari", "Noto Sans Tamil", system-ui, -apple-system, "Segoe UI", "Nirmala UI", Roboto, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-html { -webkit-text-size-adjust: 100%; }
+@layer base {
+  /* let grid/flex cards shrink below their longest word: Tamil and Hindi words are long */
+  .grid > * { min-width: 0; }
+}
+input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--brand); }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
   font-feature-settings: "cv11", "ss01";
+  text-rendering: optimizeLegibility;
 }
+::selection { background: var(--brand-tint); color: var(--foreground); }
 /* Indic scripts need a little more line height */
 :lang(hi), :lang(ta) { line-height: 1.6; }
 
+/* Calm, consistent motion; switched off for people who ask for less motion */
+:where(a, button, input, select, textarea, [role="button"]) { transition-timing-function: cubic-bezier(0.2, 0, 0, 1); transition-duration: 160ms; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Slim warm scrollbars (desktop) */
+* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+
+@keyframes pp-fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pp-slide-in { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes pp-fade { from { opacity: 0; } to { opacity: 1; } }
+
 @utility input {
-  @apply w-full rounded-md border border-border bg-card px-3 py-2 text-sm text-foreground shadow-[0_1px_0_rgb(15_27_45/0.02)] outline-none transition placeholder:text-muted/70 focus:border-brand focus:ring-4 focus:ring-[var(--ring)] disabled:opacity-60;
+  @apply w-full rounded-[var(--radius)] border border-border-strong/80 bg-card px-3 py-2.5 text-base text-foreground shadow-[var(--shadow-sm)] outline-none transition placeholder:text-muted/90 hover:border-border-strong focus:border-accent focus:ring-4 focus:ring-[var(--ring)] disabled:opacity-60 sm:py-2 sm:text-sm; /* 16px on phones stops iOS zooming into the field */
 }
 @utility label {
   @apply mb-1.5 block text-xs font-medium text-muted;
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 text-sm font-medium whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-[var(--radius)] px-3.5 py-2 text-center text-sm font-medium transition sm:whitespace-nowrap [&>svg]:shrink-0 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 sm:min-h-9;
 }
 @utility btn-primary {
-  @apply btn bg-brand text-white shadow-sm hover:brightness-110;
+  @apply btn bg-brand text-white shadow-[0_1px_2px_rgb(154_52_18/0.25),inset_0_1px_0_rgb(255_255_255/0.12)] hover:bg-brand-strong disabled:border disabled:border-border-strong disabled:bg-background disabled:text-muted disabled:opacity-100 disabled:shadow-none dark:text-[#1c1917] dark:disabled:text-muted;
 }
 @utility btn-secondary {
-  @apply btn border border-border bg-card text-foreground shadow-sm hover:bg-background;
+  @apply btn border border-border-strong/80 bg-card text-foreground shadow-[var(--shadow-sm)] hover:border-border-strong hover:bg-brand-soft;
 }
 @utility btn-ghost {
-  @apply btn text-muted hover:bg-background hover:text-foreground;
+  @apply btn text-muted hover:bg-brand-soft hover:text-foreground;
 }
 @utility btn-danger {
   @apply btn bg-red-600 text-white hover:bg-red-700;
 }
 @utility card {
-  @apply rounded-lg border border-border bg-card shadow-[0_1px_2px_rgb(15_27_45/0.04),0_1px_1px_rgb(15_27_45/0.02)];
+  @apply rounded-xl border border-border bg-card shadow-[var(--shadow-sm)];
 }
 @utility eyebrow {
   @apply text-[11px] font-semibold tracking-[0.08em] text-muted uppercase;
+}
+@utility animate-in {
+  animation: pp-fade-up 240ms cubic-bezier(0.2, 0, 0, 1) backwards; /* not "both": a finished fill would trap fixed modals */
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
 }

@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { LeadCaptureForm } from "@/components/public-forms";
 import { getT } from "@/i18n/server";
 import { LanguageSwitcher } from "@/i18n/client";
+import { brandStyle } from "@/lib/brand";
 
 export const metadata = { robots: { index: false, follow: false } };
 
@@ -13,7 +14,7 @@ export default async function Referral({ params }: { params: Promise<{ code: str
   if (!lead) notFound();
   const org = lead.organization;
   return (
-    <div className="flex min-h-screen items-center justify-center p-4" style={{ ["--brand" as string]: org.brandColor }}>
+    <div className="flex min-h-screen items-center justify-center p-4" style={brandStyle(org.brandColor)}>
       <div className="card w-full max-w-md p-6">
         <div className="flex items-start justify-between gap-3"><p className="text-sm font-medium text-brand">{t("pub.invitedBy", { name: lead.name.split(" ")[0] })}</p><LanguageSwitcher /></div>
         <h1 className="mt-1 text-xl font-semibold">{org.name}</h1>

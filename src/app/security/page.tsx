@@ -17,11 +17,11 @@ const ITEMS = [
 export default function SecurityPage() {
   return (
     <div className="min-h-screen bg-background">
-      <section className="bg-navy text-white">
+      <section className="bg-gradient-to-br from-orange-600 via-orange-700 to-orange-900 text-white">
         <div className="mx-auto max-w-5xl px-4 py-14">
-          <Link href="/" className="text-sm text-white/60 hover:text-white">← PropPulse</Link>
+          <Link href="/" className="text-sm text-white/85 hover:text-white">← PropPulse</Link>
           <h1 className="mt-4 text-4xl font-semibold tracking-tight">Security at PropPulse</h1>
-          <p className="mt-3 max-w-2xl text-white/70">Your customers trust you with their phone numbers and their biggest purchase. Here&apos;s how we protect that data.</p>
+          <p className="mt-3 max-w-2xl text-white/90">Your customers trust you with their phone numbers and their biggest purchase. Here&apos;s how we protect that data.</p>
         </div>
       </section>
       <div className="mx-auto grid max-w-5xl gap-4 px-4 py-12 sm:grid-cols-2">

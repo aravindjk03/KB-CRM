@@ -73,7 +73,7 @@ export function MlAutomations({ initial, canEdit, models }: { initial: Ml; canEd
           const m = status(kind);
           return <span key={kind}>{kind}: {m ? `${t("ml.trained")} ${new Date(m.trainedAt).toLocaleDateString()}` : t("ml.notEnough")}</span>;
         })}
-        {msg && <span className="text-emerald-600">{msg}</span>}
+        {msg && <span className="text-emerald-700 dark:text-emerald-300">{msg}</span>}
       </div>
       <ErrorText error={err} />
     </section>

@@ -50,13 +50,13 @@ export default async function DealsPage() {
   return (
     <>
       <PageHeader title={t("deals.pageTitle")} subtitle={t("deals.subtitle")} actions={<CalendarFeed hasFeed={Boolean(me.calendarToken)} />} />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label={t("deals.statPipeline")} value={money(pipeline, org.currency)} hint={t("deals.statOpen", { n: deals.length })} icon={Landmark} />
         <Stat label={t("deals.statClosed")} value={money(closedThisMonth._sum.value ?? 0, org.currency)} hint={t("deals.statOpen", { n: closedThisMonth._count })} icon={IndianRupee} tone="green" />
         <Stat label={t("deals.statOverdue")} value={money(due, org.currency)} hint={t("deals.statOpen", { n: overdue.length })} icon={AlertTriangle} tone={overdue.length ? "red" : "blue"} />
         <Stat label={manager ? t("deals.statOwed") : t("deals.statMine")} value={money(owed, org.currency)} icon={Wallet} tone="violet" />
       </div>
-      <div className="mb-6 grid gap-4 lg:grid-cols-4">
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {byStage.map(({ st, items }) => (
           <Card key={st} title={`${t(`deals.stage.${st}` as Key)} (${items.length})`}>
             {items.length === 0 ? <Empty>—</Empty> : (
@@ -87,7 +87,7 @@ export default async function DealsPage() {
                     <Link href={`/app/leads/${p.deal.lead.id}`} className="font-medium hover:text-brand">{p.deal.lead.name}</Link>
                     <div className="truncate text-xs text-muted">{p.deal.title} · {p.label}</div>
                   </div>
-                  <div className="text-right"><div className="font-medium text-rose-600">{money(p.amount, org.currency)}</div><div className="text-xs text-muted">{p.dueDate?.toISOString().slice(0, 10)}</div></div>
+                  <div className="text-right"><div className="font-medium text-rose-700 dark:text-rose-300">{money(p.amount, org.currency)}</div><div className="text-xs text-muted">{p.dueDate?.toISOString().slice(0, 10)}</div></div>
                 </li>
               ))}
             </ul>

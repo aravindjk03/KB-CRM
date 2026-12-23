@@ -31,8 +31,8 @@ export function NewTask({ leadId }: { leadId?: string }) {
             }
           }}
         >
-          <div><label className="label">{t("tasks.what")}</label><input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} /></div>
-          <div><label className="label">{t("tasks.due")}</label><input className="input" type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} /></div>
+          <label className="block"><span className="label">{t("tasks.what")}</span><input className="input" required value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+          <label className="block"><span className="label">{t("tasks.due")}</span><input className="input" type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} /></label>
           <ErrorText error={err} />
           <button className="btn-primary w-full">{t("tasks.create")}</button>
         </form>

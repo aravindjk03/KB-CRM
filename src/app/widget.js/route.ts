@@ -2,7 +2,7 @@ import { appUrl } from "@/lib/settings";
 
 /**
  * Embeddable lead-capture widget. Add to any website:
- *   <script src="https://YOUR-CRM/widget.js" data-agency="your-slug" data-color="#4f46e5" async></script>
+ *   <script src="https://YOUR-CRM/widget.js" data-agency="your-slug" data-color="#c2410c" async></script>
  * Optional: data-property="<propertyId>", data-title="Find your dream home", data-inline="#container-id"
  */
 export function GET() {
@@ -10,7 +10,7 @@ export function GET() {
   const js = `(function(){
   var s=document.currentScript; if(!s) return;
   var slug=s.getAttribute('data-agency'); if(!slug){console.warn('PropPulse widget: data-agency missing');return;}
-  var color=s.getAttribute('data-color')||'#4f46e5';
+  var color=s.getAttribute('data-color')||'#c2410c';
   var title=s.getAttribute('data-title')||'Looking for a property?';
   var prop=s.getAttribute('data-property');
   var inline=s.getAttribute('data-inline');

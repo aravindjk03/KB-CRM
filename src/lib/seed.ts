@@ -2,6 +2,10 @@ import type { LeadStage } from "@prisma/client";
 import { db } from "./db";
 import { normalizePhone } from "./phone";
 import { ruleScore } from "./scoring";
+import { appUrl } from "./settings";
+
+/** Bundled illustrations, in the order of DEMO_PROPERTIES. */
+const DEMO_IMAGES = ["tower", "villa", "midrise", "lake", "office", "plot"];
 
 /** Default nurture sequences every new agency gets (editable in Automations). */
 export const DEFAULT_SEQUENCES = [
@@ -69,7 +73,7 @@ export async function seedOrganization(organizationId: string, ownerId: string, 
           amenities: [...p.amenities],
           ownerId: i < 2 ? owner.id : null,
           description: "Demo listing — edit or delete me.",
-          images: [`https://picsum.photos/seed/pp${i}/800/500`],
+          images: [appUrl(`/demo/${DEMO_IMAGES[i % DEMO_IMAGES.length]}.jpg`)],
         },
       }),
     );

@@ -555,4 +555,7 @@ export const hi: Dict = {
   "cal.rotate": "नया लिंक बनाएँ (पुराना बंद हो जाएगा)",
   "cal.disable": "बंद करें",
   "leads.importConsent": "इस फ़ाइल के हर संपर्क ने हमसे संपर्क की सहमति दी है (नहीं तो हर पंक्ति के लिए yes/no वाला 'consent' कॉलम जोड़ें)।",
+  "nav.more": "और",
+  "lead.scoreWhyShort": "यह स्कोर क्यों?",
+  "leads.sortBy": "क्रमबद्ध करें",
 };

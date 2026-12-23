@@ -20,7 +20,7 @@ export function PrivacyFlow({ slug }: { slug: string }) {
     return fetch(`/api/public/privacy/${slug}/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   }
 
-  if (step === "done") return <p className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />{msg}</p>;
+  if (step === "done") return <p className="flex items-start gap-2 text-sm"><CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700 dark:text-emerald-300" />{msg}</p>;
 
   if (step === "code")
     return (
@@ -63,7 +63,7 @@ export function PrivacyFlow({ slug }: { slug: string }) {
             </div>
           </fieldset>
         )}
-        {err && <p className="text-sm text-rose-600">{err}</p>}
+        {err && <p className="text-sm text-rose-700 dark:text-rose-300">{err}</p>}
         <button className={type === "delete" ? "btn-danger w-full" : "btn-primary w-full"} disabled={busy}>{type === "delete" ? <Trash2 className="h-4 w-4" /> : <Download className="h-4 w-4" />}{t("pubPrivacy.verify")}</button>
       </form>
     );
@@ -100,7 +100,7 @@ export function PrivacyFlow({ slug }: { slug: string }) {
         </div>
       </fieldset>
       <label className="block"><span className="label">{t("pubPrivacy.contact")}</span><input className="input" required value={contact} onChange={(e) => setContact(e.target.value)} /></label>
-      {err && <p className="text-sm text-rose-600">{err}</p>}
+      {err && <p className="text-sm text-rose-700 dark:text-rose-300">{err}</p>}
       <button className="btn-primary w-full" disabled={busy}>{t("pubPrivacy.send")}</button>
     </form>
   );

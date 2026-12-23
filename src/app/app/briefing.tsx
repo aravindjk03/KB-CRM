@@ -40,7 +40,7 @@ export function Briefing({ aiReady }: { aiReady: boolean }) {
         </button>
       </div>
       {!aiReady && <p className="mt-3 text-xs text-muted"><Link className="text-brand" href="/app/settings?tab=integrations">{t("dash.connectAi")}</Link></p>}
-      {err && <p className="mt-3 text-sm text-red-600">{err}</p>}
+      {err && <p className="mt-3 text-sm text-red-700 dark:text-red-300">{err}</p>}
       {data && (
         <div className="mt-4">
           <p className="mb-3 text-sm font-medium">{data.headline}</p>

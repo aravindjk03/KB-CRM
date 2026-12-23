@@ -81,23 +81,23 @@ export function PropertyForm({ owners, initial }: { owners: { id: string; name: 
             }
           }}
         >
-          <div className="col-span-2"><label className="label">Title *</label><input name="title" required defaultValue={p.title} className="input" placeholder="Skyline Residency 3BHK" /></div>
-          <div><label className="label">Listing</label><select name="listingType" defaultValue={p.listingType ?? "SALE"} className="input"><option value="SALE">For sale</option><option value="RENT">For rent</option></select></div>
-          <div><label className="label">Type</label><select name="propertyType" defaultValue={p.propertyType ?? "apartment"} className="input">{["apartment", "villa", "independent house", "plot", "office", "shop", "warehouse", "farmland"].map((t) => <option key={t}>{t}</option>)}</select></div>
-          <div><label className="label">Price * {p.listingType === "RENT" ? "(per month)" : ""}</label><input name="price" type="number" min="1" required defaultValue={p.price} className="input" /></div>
-          <div><label className="label">Status</label><select name="status" defaultValue={p.status ?? "AVAILABLE"} className="input">{["AVAILABLE", "ON_HOLD", "SOLD", "RENTED", "DRAFT"].map((s) => <option key={s}>{s}</option>)}</select></div>
-          <div><label className="label">Area (sqft)</label><input name="areaSqft" type="number" defaultValue={p.areaSqft ?? ""} className="input" /></div>
-          <div><label className="label">Bedrooms</label><input name="bedrooms" type="number" defaultValue={p.bedrooms ?? ""} className="input" /></div>
-          <div><label className="label">Bathrooms</label><input name="bathrooms" type="number" defaultValue={p.bathrooms ?? ""} className="input" /></div>
-          <div><label className="label">Owner</label><select name="ownerId" defaultValue={p.ownerId ?? ""} className="input"><option value="">—</option>{owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></div>
-          <div><label className="label">Locality *</label><input name="locality" required defaultValue={p.locality} className="input" /></div>
-          <div><label className="label">City *</label><input name="city" required defaultValue={p.city} className="input" /></div>
-          <div className="col-span-2"><label className="label">Address</label><input name="address" defaultValue={p.address ?? ""} className="input" /></div>
-          <div className="col-span-2"><label className="label">Amenities (comma separated)</label><input name="amenities" defaultValue={p.amenities?.join(", ")} className="input" /></div>
-          <div className="col-span-2"><label className="label">Image URLs (space or new-line separated)</label><textarea name="images" defaultValue={p.images?.join("\n")} rows={2} className="input" /></div>
-          <div><label className="label">Brochure URL</label><input name="brochureUrl" type="url" defaultValue={p.brochureUrl ?? ""} className="input" /></div>
-          <div><label className="label">360° tour URL</label><input name="tourUrl" type="url" defaultValue={p.tourUrl ?? ""} className="input" /></div>
-          <div className="col-span-2"><label className="label">Description / notes</label><textarea name="description" defaultValue={p.description ?? ""} rows={3} className="input" /></div>
+          <label className="block col-span-2"><span className="label">Title *</span><input name="title" required defaultValue={p.title} className="input" placeholder="Skyline Residency 3BHK" /></label>
+          <label className="block"><span className="label">Listing</span><select name="listingType" defaultValue={p.listingType ?? "SALE"} className="input"><option value="SALE">For sale</option><option value="RENT">For rent</option></select></label>
+          <label className="block"><span className="label">Type</span><select name="propertyType" defaultValue={p.propertyType ?? "apartment"} className="input">{["apartment", "villa", "independent house", "plot", "office", "shop", "warehouse", "farmland"].map((t) => <option key={t}>{t}</option>)}</select></label>
+          <label className="block"><span className="label">Price * {p.listingType === "RENT" ? "(per month)" : ""}</span><input name="price" type="number" min="1" required defaultValue={p.price} className="input" /></label>
+          <label className="block"><span className="label">Status</span><select name="status" defaultValue={p.status ?? "AVAILABLE"} className="input">{["AVAILABLE", "ON_HOLD", "SOLD", "RENTED", "DRAFT"].map((s) => <option key={s}>{s}</option>)}</select></label>
+          <label className="block"><span className="label">Area (sqft)</span><input name="areaSqft" type="number" defaultValue={p.areaSqft ?? ""} className="input" /></label>
+          <label className="block"><span className="label">Bedrooms</span><input name="bedrooms" type="number" defaultValue={p.bedrooms ?? ""} className="input" /></label>
+          <label className="block"><span className="label">Bathrooms</span><input name="bathrooms" type="number" defaultValue={p.bathrooms ?? ""} className="input" /></label>
+          <label className="block"><span className="label">Owner</span><select name="ownerId" defaultValue={p.ownerId ?? ""} className="input"><option value="">—</option>{owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+          <label className="block"><span className="label">Locality *</span><input name="locality" required defaultValue={p.locality} className="input" /></label>
+          <label className="block"><span className="label">City *</span><input name="city" required defaultValue={p.city} className="input" /></label>
+          <label className="block col-span-2"><span className="label">Address</span><input name="address" defaultValue={p.address ?? ""} className="input" /></label>
+          <label className="block col-span-2"><span className="label">Amenities (comma separated)</span><input name="amenities" defaultValue={p.amenities?.join(", ")} className="input" /></label>
+          <label className="block col-span-2"><span className="label">Image URLs (space or new-line separated)</span><textarea name="images" defaultValue={p.images?.join("\n")} rows={2} className="input" /></label>
+          <label className="block"><span className="label">Brochure URL</span><input name="brochureUrl" type="url" defaultValue={p.brochureUrl ?? ""} className="input" /></label>
+          <label className="block"><span className="label">360° tour URL</span><input name="tourUrl" type="url" defaultValue={p.tourUrl ?? ""} className="input" /></label>
+          <label className="block col-span-2"><span className="label">Description / notes</span><textarea name="description" defaultValue={p.description ?? ""} rows={3} className="input" /></label>
           <div className="col-span-2"><ErrorText error={err} /><button className="btn-primary w-full" disabled={busy}>{busy ? t("common.working") : t("common.save")}</button></div>
         </form>
       </Modal>

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { money } from "@/lib/format";
+import { brandStyle } from "@/lib/brand";
 
 export const metadata = { title: "Owner dashboard", robots: { index: false, follow: false } };
 
@@ -13,7 +14,7 @@ export default async function OwnerPortal({ params }: { params: Promise<{ token:
   if (!owner) notFound();
   const org = owner.organization;
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8" style={{ ["--brand" as string]: org.brandColor }}>
+    <div className="mx-auto w-full max-w-4xl px-4 py-8" style={brandStyle(org.brandColor)}>
       <h1 className="text-2xl font-semibold">Your listings with {org.name}</h1>
       <p className="text-sm text-muted">Live view for {owner.name}. Updated in real time.</p>
       <div className="mt-6 space-y-6">

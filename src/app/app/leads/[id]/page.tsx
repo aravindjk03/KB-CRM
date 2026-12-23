@@ -80,10 +80,10 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   return (
     <>
       {duplicate && <div className="mb-4 rounded-lg bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">{t("lead.duplicate")}</div>}
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <Link href="/app/leads" className="text-xs text-muted hover:text-brand">← {t("nav.leads")}</Link>
-          <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-semibold">
+      <div className="mb-6 flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div className="min-w-0">
+          <Link href="/app/leads" className="text-xs font-medium text-muted hover:text-brand">← {t("nav.leads")}</Link>
+          <h1 className="mt-1 flex flex-wrap items-center gap-2 text-2xl font-semibold tracking-tight">
             {lead.name} <StageBadge stage={lead.stage} /> <ScoreBadge score={lead.score} />
             {lead.isSpam && <Badge tone="red">{t("lead.possibleSpam")}</Badge>}
             {lead.doNotContact && <Badge tone="red">{t("leads.dnc")}</Badge>}
@@ -94,7 +94,12 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
             {lead.referredBy && <> · {t("lead.referredBy")} <Link className="text-brand" href={`/app/leads/${lead.referredBy.id}`}>{lead.referredBy.name}</Link></>}
             {" · "}{t("lead.added", { t: timeAgo(lead.createdAt, loc) })}
           </p>
-          {lead.scoreReason && <p className="mt-1 text-xs text-muted">{t("lead.scoreWhy", { why: lead.scoreReason })}</p>}
+          {lead.scoreReason && (
+            <details className="mt-1.5 text-xs text-muted">
+              <summary className="cursor-pointer select-none font-medium text-brand marker:text-brand">{t("lead.scoreWhyShort")}</summary>
+              <p className="mt-1 max-w-2xl">{lead.scoreReason}</p>
+            </details>
+          )}
         </div>
         <LeadActions lead={{ id: lead.id, name: lead.name, phone: lead.phoneNormalized, email: lead.email }} />
       </div>
@@ -200,7 +205,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
             {lead.tasks.length === 0 ? <p className="text-sm text-muted">{t("lead.noTasks")}</p> : (
               <ul className="space-y-2 text-sm">
                 {lead.tasks.map((task) => (
-                  <li key={task.id} className="flex gap-2"><TaskCheck id={task.id} done={task.done} /><span className={task.done ? "text-muted line-through" : ""}>{task.title}{task.dueAt && <span className="text-xs text-muted"> · {timeAgo(task.dueAt, loc)}</span>}</span></li>
+                  <li key={task.id} className="flex gap-2"><TaskCheck id={task.id} done={task.done} title={task.title} /><span className={task.done ? "text-muted line-through" : ""}>{task.title}{task.dueAt && <span className="text-xs text-muted"> · {timeAgo(task.dueAt, loc)}</span>}</span></li>
                 ))}
               </ul>
             )}

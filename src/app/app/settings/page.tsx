@@ -42,10 +42,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader title={t("settings.title")} />
-      <div className="-mt-4 mb-6 flex gap-1 overflow-x-auto border-b border-border">
-        {TABS.map((tb) => (
-          <Link key={tb.id} href={`?tab=${tb.id}`} className={`shrink-0 border-b-2 px-3 py-2 text-sm ${tab === tb.id ? "border-brand font-medium text-brand" : "border-transparent text-muted hover:text-foreground"}`}>{t(tb.label)}</Link>
-        ))}
+      <div className="no-scrollbar -mx-4 -mt-2 mb-6 overflow-x-auto px-4 md:mx-0 md:px-0">
+        <div className="inline-flex gap-1 rounded-xl border border-border bg-card p-1 shadow-[var(--shadow-sm)]" role="tablist">
+          {TABS.map((tb) => (
+            <Link key={tb.id} role="tab" aria-selected={tab === tb.id} href={`?tab=${tb.id}`} className={`shrink-0 rounded-lg px-3.5 py-2 text-sm transition-colors ${tab === tb.id ? "bg-brand-soft font-semibold text-brand-strong dark:text-brand" : "text-muted hover:bg-background hover:text-foreground"}`}>{t(tb.label)}</Link>
+          ))}
+        </div>
       </div>
       {tab === "general" && (
         <div className="grid gap-6 lg:grid-cols-2">
@@ -102,7 +104,7 @@ async function DevelopersTab({ orgId, slug }: { orgId: string; slug: string }) {
         </div>
       </Card>
       <Card title="3. REST API">
-        <p className="mb-3 text-sm text-muted">Connect your own website, app, ERP or portals. Full reference: <Link className="text-brand" href="/docs" target="_blank">API docs ↗</Link></p>
+        <p className="mb-3 text-sm text-muted">Connect your own website, app, ERP or portals. Full reference: <Link className="text-brand underline underline-offset-2" href="/docs" target="_blank">API docs ↗</Link></p>
         <ApiKeys keys={keys.map((k) => ({ id: k.id, name: k.name, prefix: k.prefix, lastUsedAt: k.lastUsedAt?.toISOString() ?? null }))} />
       </Card>
       <Card title="4. Outgoing webhooks">
@@ -169,7 +171,7 @@ async function SecurityTab({ org, userId }: { org: Awaited<ReturnType<typeof req
       </UiCard>
       <div className="grid gap-6 lg:grid-cols-2">
         <UiCard title="Data-subject requests (DPDP / GDPR)">
-          {requests.length === 0 ? <p className="text-sm text-muted">None yet. Customers can use your public page: <a className="text-brand" href={`/privacy/${org.slug}`} target="_blank">/privacy/{org.slug}</a></p> : (
+          {requests.length === 0 ? <p className="text-sm text-muted">None yet. Customers can use your public page: <a className="text-brand underline underline-offset-2" href={`/privacy/${org.slug}`} target="_blank">/privacy/{org.slug}</a></p> : (
             <ul className="divide-y divide-border text-sm">
               {requests.map((r) => <li key={r.id} className="py-2">{r.createdAt.toLocaleDateString()} · {r.type} · {r.channel.replace("_", "-")} · <UiBadge tone={r.status === "completed" ? "green" : r.status === "on_hold" ? "amber" : "gray"}>{r.status}</UiBadge>{r.scheduledFor && <span className="text-xs text-muted"> until {r.scheduledFor.toLocaleDateString()}</span>}</li>)}
             </ul>

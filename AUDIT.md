@@ -146,3 +146,18 @@ The full review is in [grill-report-2026-12-23.md](grill-report-2026-12-23.md). 
 - Integration tests: 73 passed, against Postgres 16 and a production build.
 - `check-migrations` reports that all migrations are backward compatible.
 - The new screens were checked in a real browser with no page errors.
+
+## Addendum: orange/white redesign (23 Dec 2026)
+
+27 screens were checked in 6 setups (162 views): phone 360px, tablet 820px and desktop 1440px in light mode, desktop in dark mode, and phone in Tamil and Hindi. The four English setups were also scanned with axe-core against WCAG 2.2 A/AA.
+
+| Check | First pass | Final |
+| --- | --- | --- |
+| Views with sideways overflow | 11 | 0 |
+| axe-core WCAG A/AA issues | 487 | 0 |
+| Views with button text spilling out | not measured | 0 |
+| JavaScript page errors | 0 | 0 |
+
+Main fixes: form labels linked to their fields, darker status colours, visible disabled buttons, long Tamil and Hindi words no longer push cards off screen, and larger tap targets. An automated scan does not replace testing with screen-reader users.
+
+Unit tests: 123 passed. Integration tests: 73 passed. Migration `20261223140000_orange_theme` changes the default brand colour, and moves agencies still on the old default blue; custom colours are kept.

@@ -6,6 +6,7 @@ import { LeadCaptureForm } from "@/components/public-forms";
 import { getT } from "@/i18n/server";
 import { PublicHeader } from "@/components/public-header";
 import { BedDouble, Building2, MapPin, Ruler } from "lucide-react";
+import { brandStyle } from "@/lib/brand";
 
 export default async function Listings({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ type?: string; city?: string }> }) {
   const { slug } = await params;
@@ -18,22 +19,22 @@ export default async function Listings({ params, searchParams }: { params: Promi
     orderBy: { updatedAt: "desc" },
   });
   return (
-    <div className="min-h-screen" style={{ ["--brand" as string]: org.brandColor }}>
+    <div className="min-h-screen" style={brandStyle(org.brandColor)}>
       <PublicHeader
         org={org}
         nav={
           <nav className="flex gap-1 text-sm">
             {[["", t("common.all")], ["sale", t("pub.buy")], ["rent", t("pub.rent")]].map(([v, label]) => (
-              <Link key={v} href={v ? `?type=${v}` : "?"} className={`rounded-md px-3 py-1.5 ${(sp.type ?? "") === v ? "bg-white/15 text-white" : "text-white/70 hover:text-white"}`}>{label}</Link>
+              <Link key={v} href={v ? `?type=${v}` : "?"} className={`rounded-lg px-3 py-1.5 transition-colors ${(sp.type ?? "") === v ? "bg-brand-soft font-semibold text-brand-strong dark:text-brand" : "text-muted hover:bg-background hover:text-foreground"}`}>{label}</Link>
             ))}
           </nav>
         }
       />
-      <section className="border-b border-border bg-gradient-to-b from-navy to-navy-2 text-white">
+      <section className="border-b border-border bg-gradient-to-br from-brand-soft via-card to-brand-tint">
         <div className="mx-auto max-w-6xl px-4 py-10">
-          <div className="eyebrow !text-white/60">{org.name}</div>
+          <div className="eyebrow !text-brand">{org.name}</div>
           <h1 className="mt-1 text-3xl font-semibold tracking-tight">{t("pub.allListings")}</h1>
-          <p className="mt-2 text-white/70">{t("pub.cantFindSub")}</p>
+          <p className="mt-2 text-muted">{t("pub.cantFindSub")}</p>
         </div>
       </section>
       <main className="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-3">

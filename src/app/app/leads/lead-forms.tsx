@@ -49,27 +49,27 @@ export function NewLead() {
             }
           }}
         >
-          <div className="col-span-2"><label className="label">{t("leads.fName")} *</label><input name="name" required className="input" /></div>
-          <div><label className="label">{t("leads.fPhone")}</label><input name="phone" className="input" placeholder="+91 98765 43210" /></div>
-          <div><label className="label">{t("leads.fEmail")}</label><input name="email" type="email" className="input" /></div>
-          <div>
-            <label className="label">{t("leads.fSource")}</label>
+          <label className="block col-span-2"><span className="label">{t("leads.fName")} *</span><input name="name" required className="input" /></label>
+          <label className="block"><span className="label">{t("leads.fPhone")}</span><input name="phone" className="input" placeholder="+91 98765 43210" /></label>
+          <label className="block"><span className="label">{t("leads.fEmail")}</span><input name="email" type="email" className="input" /></label>
+          <label className="block">
+            <span className="label">{t("leads.fSource")}</span>
             <select name="source" className="input">
               {["walkin", "phone", "website", "referral", "facebook", "instagram", "whatsapp", "portal:99acres", "portal:magicbricks", "portal:housing", "portal:zillow", "event", "other"].map((s) => <option key={s}>{s}</option>)}
             </select>
-          </div>
-          <div>
-            <label className="label">{t("leads.fIntent")}</label>
+          </label>
+          <label className="block">
+            <span className="label">{t("leads.fIntent")}</span>
             <select name="intent" className="input"><option value="">—</option>{(["buy", "rent", "sell", "invest"] as const).map((i) => <option key={i} value={i}>{t(`intent.${i}`)}</option>)}</select>
-          </div>
-          <div><label className="label">{t("leads.fBudgetMax")}</label><input name="budgetMax" type="number" min="0" className="input" /></div>
-          <div><label className="label">{t("leads.fBedrooms")}</label><input name="bedrooms" type="number" min="0" className="input" /></div>
-          <div className="col-span-2"><label className="label">{t("leads.fAreas")}</label><input name="locations" className="input" /></div>
-          <div className="col-span-2">
-            <label className="label">{t("leads.fTimeline")}</label>
+          </label>
+          <label className="block"><span className="label">{t("leads.fBudgetMax")}</span><input name="budgetMax" type="number" min="0" className="input" /></label>
+          <label className="block"><span className="label">{t("leads.fBedrooms")}</span><input name="bedrooms" type="number" min="0" className="input" /></label>
+          <label className="block col-span-2"><span className="label">{t("leads.fAreas")}</span><input name="locations" className="input" /></label>
+          <label className="block col-span-2">
+            <span className="label">{t("leads.fTimeline")}</span>
             <select name="timeline" className="input"><option value="">—</option><option value="immediate">{t("pub.whenNow")}</option><option value="1-3 months">{t("pub.when13")}</option><option value="3-6 months">{t("pub.when36")}</option><option value="exploring">{t("pub.whenExploring")}</option></select>
-          </div>
-          <div className="col-span-2"><label className="label">{t("common.notes")}</label><textarea name="notes" className="input" rows={2} /></div>
+          </label>
+          <label className="block col-span-2"><span className="label">{t("common.notes")}</span><textarea name="notes" className="input" rows={2} /></label>
           <label className="col-span-2 flex items-start gap-2 text-xs text-muted"><input type="checkbox" name="consent" defaultChecked className="mt-0.5" /> {t("leads.consentStaff")}</label>
           <p className="col-span-2 text-xs text-muted">{t("leads.automationHint")}</p>
           <div className="col-span-2"><ErrorText error={err} /><button className="btn-primary w-full" disabled={busy}>{busy ? t("common.working") : t("leads.create")}</button></div>

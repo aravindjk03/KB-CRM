@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
 import { STAGE_LABEL, money } from "@/lib/format";
 import { PartnerSubmit } from "./submit";
+import { brandStyle } from "@/lib/brand";
 
 export const metadata = { title: "Partner portal", robots: { index: false, follow: false } };
 
@@ -13,7 +14,7 @@ export default async function PartnerPortal({ params }: { params: Promise<{ toke
   const won = partner.leads.filter((l) => l.stage === "CLOSED_WON" || l.stage === "BOOKED");
   const earned = won.reduce((s, l) => s + Math.round(((l.dealValue ?? 0) * partner.commissionPct) / 100), 0);
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8" style={{ ["--brand" as string]: org.brandColor }}>
+    <div className="mx-auto w-full max-w-4xl px-4 py-8" style={brandStyle(org.brandColor)}>
       <h1 className="text-2xl font-semibold">{org.name} — Partner portal</h1>
       <p className="text-sm text-muted">Welcome, {partner.name}. Register clients here; ownership is timestamped so commissions are never disputed.</p>
       <div className="mt-6 grid gap-3 sm:grid-cols-3">

@@ -37,7 +37,7 @@ export function AskData() {
     <section className="card border-l-4 border-l-[var(--brand)] p-5">
       <h2 className="flex items-center gap-2 text-sm font-semibold"><Sparkles className="h-4 w-4 text-brand" />{t("insights.ask")}</h2>
       <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (q.trim()) ask(q); }}>
-        <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("insights.askPh")} />
+        <input aria-label={t("insights.askPh")} className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("insights.askPh")} />
         <button className="btn-primary shrink-0" disabled={busy}>{busy ? t("dash.thinking") : t("insights.askBtn")}</button>
       </form>
       <div className="mt-2 flex flex-wrap gap-1">{EXAMPLES.map((x) => <button key={x} className="rounded-full border border-border px-2 py-0.5 text-xs text-muted hover:text-brand" onClick={() => ask(x)}>{x}</button>)}</div>

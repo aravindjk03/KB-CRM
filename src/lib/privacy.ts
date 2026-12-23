@@ -140,11 +140,11 @@ export async function toPdf(d: LeadExport): Promise<Buffer> {
     parts.forEach((p, i) => doc.font(p.font).text(p.text, { continued: i < parts.length - 1 }));
   };
   const heading = (t: string) => {
-    doc.moveDown(0.8).font("bold").fontSize(13).fillColor("#1d4ed8").text(t);
+    doc.moveDown(0.8).font("bold").fontSize(13).fillColor("#c2410c").text(t);
     doc.moveTo(doc.x, doc.y + 2).lineTo(545, doc.y + 2).strokeColor("#e3e8f0").stroke().moveDown(0.4);
   };
 
-  doc.font("bold").fontSize(18).fillColor("#0b1b33").text("Personal data export");
+  doc.font("bold").fontSize(18).fillColor("#1c1917").text("Personal data export");
   write(`${d.agency} · generated ${new Date(d.exportedAt).toUTCString()}`, 9, "#5b6b82");
   write("This document contains all personal data we hold about you, provided under your right to access (DPDP Act 2023 / GDPR Art. 15).", 9, "#5b6b82");
 

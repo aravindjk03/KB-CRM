@@ -62,7 +62,7 @@ export default async function Dashboard() {
             {setup.map((s) => (
               <li key={s.label}>
                 <Link href={s.href} className="flex items-center gap-2.5 text-sm hover:text-brand">
-                  {s.done ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Circle className="h-4 w-4 text-muted" />}
+                  {s.done ? <CheckCircle2 className="h-4 w-4 text-emerald-700 dark:text-emerald-300" /> : <Circle className="h-4 w-4 text-muted" />}
                   <span className={s.done ? "text-muted line-through" : ""}>{s.label}</span>
                 </Link>
               </li>
@@ -70,7 +70,7 @@ export default async function Dashboard() {
           </ul>
         </Card>
       )}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 *:last:col-span-2 lg:grid-cols-5 lg:*:last:col-span-1">
         <Stat icon={UserPlus} tone="blue" label={t("dash.newLeads")} value={newThisMonth} href="/app/leads" />
         <Stat icon={Flame} tone="red" label={t("dash.hotLeads")} value={hot.filter((l) => l.score >= 75).length} hint={t("dash.hotHint")} href="/app/leads?sort=score" />
         <Stat icon={CalendarCheck2} tone="amber" label={t("dash.upcomingVisits")} value={visits.length} href="/app/visits" />
@@ -121,11 +121,11 @@ export default async function Dashboard() {
               <ul className="space-y-2">
                 {tasks.map((task) => (
                   <li key={task.id} className="flex items-start gap-2 text-sm">
-                    <TaskCheck id={task.id} done={task.done} />
+                    <TaskCheck id={task.id} done={task.done} title={task.title} />
                     <span className="min-w-0">
                       <span>{task.title}</span>
                       <span className="block text-xs text-muted">
-                        {task.lead && <Link href={`/app/leads/${task.lead.id}`} className="text-brand">{task.lead.name}</Link>} {task.dueAt && <>· {t("dash.due", { t: timeAgo(task.dueAt, loc) })}</>}
+                        {task.lead && <Link href={`/app/leads/${task.lead.id}`} className="text-brand underline decoration-brand/30 underline-offset-2">{task.lead.name}</Link>} {task.dueAt && <>· {t("dash.due", { t: timeAgo(task.dueAt, loc) })}</>}
                       </span>
                     </span>
                   </li>
@@ -150,7 +150,7 @@ export default async function Dashboard() {
               {activity.map((a) => (
                 <li key={a.id}>
                   <div>{a.title}</div>
-                  <div className="text-xs text-muted">{a.lead && <Link href={`/app/leads/${a.lead.id}`} className="text-brand">{a.lead.name}</Link>} · {timeAgo(a.createdAt, loc)}</div>
+                  <div className="text-xs text-muted">{a.lead && <Link href={`/app/leads/${a.lead.id}`} className="text-brand underline decoration-brand/30 underline-offset-2">{a.lead.name}</Link>} · {timeAgo(a.createdAt, loc)}</div>
                 </li>
               ))}
             </ul>

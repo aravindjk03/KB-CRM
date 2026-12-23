@@ -26,7 +26,7 @@ function Simple({ label, url, fields }: { label: string; url: string; fields: { 
             }
           }}
         >
-          {fields.map((f) => <div key={f.name}><label className="label">{f.label}</label><input name={f.name} type={f.type ?? "text"} step="any" required={f.required} className="input" /></div>)}
+          {fields.map((f) => <label key={f.name} className="block"><span className="label">{f.label}</span><input name={f.name} type={f.type ?? "text"} step="any" required={f.required} className="input" /></label>)}
           <ErrorText error={err} />
           <button className="btn-primary w-full">Create</button>
         </form>

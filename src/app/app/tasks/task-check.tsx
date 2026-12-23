@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api } from "@/components/client";
 
-export function TaskCheck({ id, done }: { id: string; done: boolean }) {
+export function TaskCheck({ id, done, title }: { id: string; done: boolean; title: string }) {
   const router = useRouter();
   const [checked, setChecked] = useState(done);
   return (
     <input
       type="checkbox"
-      className="mt-1 h-4 w-4 accent-[var(--brand)]"
+      aria-label={title}
+      className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--brand)]"
       checked={checked}
       onChange={async (e) => {
         setChecked(e.target.checked);

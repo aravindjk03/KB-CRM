@@ -34,7 +34,7 @@ export default async function PropertiesPage() {
                 </div>
                 <p className="mt-1 text-sm text-muted">{p.locality}, {p.city}</p>
                 <p className="mt-2 font-semibold">{money(p.price, user.organization.currency)}{p.listingType === "RENT" && <span className="text-sm font-normal text-muted">{t("props.perMonth")}</span>}
-                  {p.previousPrice && p.previousPrice > p.price && <span className="ml-2 inline-flex items-center gap-1 text-xs text-emerald-600"><TrendingDown className="h-3 w-3" />{t("props.priceDrop")}</span>}
+                  {p.previousPrice && p.previousPrice > p.price && <span className="ml-2 inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300"><TrendingDown className="h-3 w-3" />{t("props.priceDrop")}</span>}
                 </p>
                 <p className="mt-2 text-xs text-muted">{[p.bedrooms && `${p.bedrooms} bed`, p.areaSqft && `${p.areaSqft} sqft`, p.propertyType].filter(Boolean).join(" · ")} · {t("props.views", { n: p.views })} · {t("props.leadsN", { n: p._count.interests })} · {t("props.visitsN", { n: p._count.visits })}</p>
               </div>
