@@ -7,7 +7,8 @@ export const httpUrl = z
   .trim()
   .max(2000)
   .url()
-  .refine((u) => /^https?:$/.test(new URL(u).protocol), "Only http(s) URLs are allowed");
+  // refinements also run when .url() has already failed, so this must not throw on "" or other non-URLs
+  .refine((u) => URL.canParse(u) && /^https?:$/.test(new URL(u).protocol), "Only http(s) URLs are allowed");
 
 export const stageEnum = z.enum(STAGES);
 
