@@ -6,6 +6,7 @@ import { audit } from "@/lib/audit";
 import { DOC_KINDS, storeDocument } from "@/lib/documents";
 import { rateLimit } from "@/lib/ratelimit";
 import { dealScope } from "@/lib/deals";
+import { optionalId } from "@/lib/validators";
 
 const META = { id: true, filename: true, kind: true, size: true, mime: true, createdAt: true, leadId: true, dealId: true, propertyId: true, uploadedBy: { select: { name: true } } } as const;
 
@@ -29,9 +30,9 @@ const upload = z.object({
   filename: z.string().trim().min(1).max(200),
   data: z.string().min(1).max(7_200_000), // base64 of ≤ 5 MB
   kind: z.enum(DOC_KINDS).default("other"),
-  leadId: z.string().max(40).nullable().optional(),
-  dealId: z.string().max(40).nullable().optional(),
-  propertyId: z.string().max(40).nullable().optional(),
+  leadId: optionalId,
+  dealId: optionalId,
+  propertyId: optionalId,
 });
 
 export const POST = route("user", async (req, user) => {

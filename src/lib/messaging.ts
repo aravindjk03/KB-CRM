@@ -3,7 +3,7 @@ import { db } from "./db";
 import { sendEmail } from "./providers/email";
 import { ProviderNotConfigured, sendSms, sendWhatsapp } from "./providers/twilio";
 import { logActivity, notifyLeadOwner } from "./activity";
-import { enqueue } from "./jobs";
+import { enqueue } from "./queue";
 import { SecretsUnreadableError } from "./settings";
 
 export type SendResult = { ok: boolean; skipped?: string; messageId?: string; error?: string; retrying?: boolean };

@@ -1,7 +1,7 @@
 import type { Lead, Organization } from "@prisma/client";
 import { db } from "./db";
 import { logActivity, notifyLeadOwner } from "./activity";
-import { enqueue } from "./jobs";
+import { enqueue } from "./queue";
 import { getSettings } from "./settings";
 import { emitEvent } from "./webhooks";
 import { sendToLead } from "./messaging";

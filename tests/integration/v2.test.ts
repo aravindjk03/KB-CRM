@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { sha256 } from "@/lib/crypto";
 import { processDueJobs } from "@/lib/jobs";
 import { applyRetention } from "@/lib/privacy";
-import { BASE, Client, P, addMember, newAgency } from "./helpers";
+import { BASE, Client, P, addMember, newAgency, proveDomain } from "./helpers";
 
 // ---------------------------------------------------------------- mock OIDC provider
 let server: Server;
@@ -60,11 +60,15 @@ afterAll(() => server?.close());
 
 async function setupSso(owner: Client, domain: string, extra: Record<string, unknown> = {}) {
   expect((await owner.req("/api/settings/secrets", { method: "PATCH", body: { oidcClientSecret: "test-secret" } })).status).toBe(200);
-  const r = await owner.req("/api/settings/sso", {
-    method: "PATCH",
-    body: { enforce: false, providers: ["oidc"], allowedDomains: [domain], autoProvision: true, defaultRole: "AGENT", microsoftTenantId: "", oidc: { issuer, clientId: "test-client", label: "Okta" }, ...extra },
-  });
+  const save = (over: Record<string, unknown>) =>
+    owner.req("/api/settings/sso", {
+      method: "PATCH",
+      body: { providers: ["oidc"], allowedDomains: [domain], autoProvision: true, defaultRole: "AGENT", microsoftTenantId: "", oidc: { issuer, clientId: "test-client", label: "Okta" }, ...over },
+    });
+  const r = await save({ ...extra, enforce: false });
   expect(r.status, r.text).toBe(200);
+  await proveDomain(domain); // enforcement is only accepted for a proven domain
+  if (extra.enforce) expect((await save(extra)).status).toBe(200);
 }
 
 /** Runs the browser side of the OIDC dance: start → (provider) → callback. Returns the final redirect and session cookie. */
@@ -188,6 +192,7 @@ describe("single sign-on (OIDC)", () => {
     const d = `kb${Date.now()}own.example.com`;
     expect((await c.req("/api/settings/sso", { method: "PATCH", body: { ...base, providers: ["oidc"], allowedDomains: [d] } })).status).toBe(200);
     const other = await newAgency();
+    await proveDomain(d);
     expect((await other.c.req("/api/settings/sso", { method: "PATCH", body: { ...base, providers: ["oidc"], allowedDomains: [d] } })).status).toBe(409);
   });
 });
@@ -412,9 +417,9 @@ describe("pagination", () => {
     const org = await db.organization.findUniqueOrThrow({ where: { slug } });
     await db.lead.createMany({ data: Array.from({ length: 130 }, (_, i) => ({ organizationId: org.id, name: `Bulk ${i}` })) });
     const p1 = await c.req("/app/leads");
-    expect(p1.text).toContain("1 / 2");
+    expect(p1.text).toContain("Page 1 of 2");
     const p2 = await c.req("/app/leads?page=2");
     expect(p2.status).toBe(200);
-    expect(p2.text).toContain("2 / 2");
+    expect(p2.text).toContain("Page 2 of 2");
   });
 });

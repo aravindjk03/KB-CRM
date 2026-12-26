@@ -11,7 +11,7 @@ import { getSecrets } from "./settings";
  * - Model is configurable via AI_MODEL (default claude-opus-5-5) and, for the
  *   latency-sensitive voice agent, AI_VOICE_MODEL.
  * - Server-side refusal fallbacks are enabled ("default" routing).
- * - Tenants can bring their own Anthropic key (Settings → Integrations); otherwise
+ * - Tenants can bring their own Anthropic key (Settings, under Integrations); otherwise
  *   the platform key (ANTHROPIC_API_KEY) is used.
  */
 
@@ -22,7 +22,7 @@ const clients = new Map<string, Anthropic>();
 
 export class AiUnavailableError extends Error {
   constructor() {
-    super("AI is not configured: set ANTHROPIC_API_KEY or add a key in Settings → Integrations");
+    super("AI is not configured: set ANTHROPIC_API_KEY or add a key in Settings, under Integrations");
   }
 }
 

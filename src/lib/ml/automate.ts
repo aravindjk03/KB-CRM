@@ -7,9 +7,10 @@ import { db } from "../db";
 import { getSettings } from "../settings";
 import { logActivity, notifyLeadOwner } from "../activity";
 import { rescore } from "../leads";
+import { enqueue } from "../queue";
 import { classifyIntent, trainIntent, type Intent } from "./intent";
 import { extractRequirements, type Extracted } from "./extract";
-import { spamProbability, trainSpam } from "./spam";
+import { trainSpam } from "./spam";
 import { scoreWin, trainWin } from "./win";
 import { noShowRisk, trainNoShow } from "./noshow";
 import { trainCallTime } from "./calltime";
@@ -105,22 +106,12 @@ export async function onInboundMessage(org: Organization, lead: Lead, message: M
   }
 }
 
-/** A11 (spam learner) — runs synchronously at lead creation (microseconds). */
-export async function learnedSpamCheck(org: Organization, l: Pick<Lead, "name" | "email" | "source" | "notes" | "phoneNormalized">) {
-  if (!getSettings(org).ml.spamLearner) return null;
-  try {
-    return await spamProbability(org.id, l);
-  } catch {
-    return null;
-  }
-}
-
-/** A6 + A4 for a freshly created lead (background job). */
-export async function onNewLead(org: Organization, leadId: string) {
+/** A6 + A4 for a freshly created lead (background job). Imported leads are checked for duplicates once, all together (scan_duplicates). */
+export async function onNewLead(org: Organization, leadId: string, bulk = false) {
   const s = getSettings(org).ml;
   const lead = await db.lead.findUnique({ where: { id: leadId } });
   if (!lead || lead.isSpam) return;
-  if (s.duplicateFinder) {
+  if (s.duplicateFinder && !bulk) {
     const n = await findDuplicatesFor(lead);
     if (n) await notifyLeadOwner(lead, `Possible duplicate: ${lead.name}`, "Looks like someone already in your CRM. Review on the lead page.");
   }
@@ -145,7 +136,6 @@ export async function checkVisitRisks(org: Organization) {
       await db.task.create({
         data: { organizationId: org.id, leadId: v.leadId, userId: v.agentId ?? v.lead.assignedToId, title: `Call ${v.lead.name.split(" ")[0]} to confirm tomorrow's visit (no-show risk ${Math.round(risk * 100)}%)`, dueAt: new Date(Date.now() + 3600_000) },
       });
-      const { enqueue } = await import("../jobs");
       await enqueue(org.id, "visit_reminder", { visitId: v.id }, { dedupeKey: `visit_reminder_extra:${v.id}` });
     }
   }

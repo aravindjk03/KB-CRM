@@ -1,6 +1,6 @@
 # PropPulse — AI CRM for real-estate agencies
 
-Every lead is called within 60 seconds, followed up on WhatsApp automatically, scored, routed and nurtured. Agencies can use it as a **SaaS subscription**, **embed** it into their own website or app, or **self-host / white-label** it.
+Leads who agree to be contacted get a WhatsApp message and an AI call soon after they enquire (after 60 seconds by default, outside quiet hours). Every lead is scored, assigned and followed up. Agencies can use it as a **SaaS subscription**, **embed** it into their own website or app, or, with a written licence from Kinetic Bay (see [LICENSE](LICENSE)), **self-host / white-label** it.
 
 ## What's inside
 
@@ -22,9 +22,9 @@ Every lead is called within 60 seconds, followed up on WhatsApp automatically, s
 
 ## Security, privacy & smart automations (Dec 2026)
 
-- **Single sign-on:** Google Workspace, Microsoft 365, or any OIDC provider (Okta, Zoho, Auth0, Keycloak, OneLogin…). Auto-create staff accounts from your company domain, and optionally require SSO (the Owner keeps a password as break-glass). Configure it in **Settings → Security & privacy**.
+- **Single sign-on:** Google Workspace, Microsoft 365, or any OIDC provider (Okta, Zoho, Auth0, Keycloak, OneLogin…). Auto-create staff accounts from your company domain, and optionally require SSO (the Owner keeps a password as break-glass). Both need proof that you own the domain: add the DNS TXT record shown in Settings, then choose Verify. Domains saved before December 2026 have 30 days to do this; after that, automatic accounts stop and required SSO is paused until the domain is verified. Configure it in **Settings → Security & privacy**.
 - **Login alerts:** an email for every sign-in from a new device, with IP, browser and (optionally) city.
-- **Customer data rights (DPDP/GDPR):** export as PDF or CSV and delete (anonymise), from the lead page or the customer's own OTP-verified page at `/privacy/<agency-slug>`. Won deals go on legal hold (8 years by default), then are cleaned automatically. Every action goes in the audit trail.
+- **Customer data rights (DPDP/GDPR):** export as PDF or CSV and delete (anonymise), from the lead page or the customer's own OTP-verified page at `/privacy/<agency-slug>`. Deleting a customer also deletes their call recordings in the connected Twilio account. Won deals go on legal hold (8 years by default), then are cleaned automatically. Every action goes in the audit trail.
 - **Retention and key rotation:** nightly clean-up rules per agency; zero-downtime encryption-key rotation via `ENCRYPTION_KEYS`.
 - **Offline smart automations:** tiny models running on your own server, with no AI tokens:
   - **A1** understands WhatsApp replies (visit, reschedule, call me, not interested) and creates tasks or pauses follow-ups;
@@ -43,6 +43,8 @@ Every lead is called within 60 seconds, followed up on WhatsApp automatically, s
 - **Deals** live on the lead page and on **Deals** in the sidebar, laid out as a board by stage. Opening a deal with a token amount creates a token + balance payment plan. Moving the deal also moves the lead: token, agreement and registration mark it *Booked*, and closing marks it *Won*.
 - **Payments:** tick a milestone as received and record the receipt, cheque or UTR number. Owners get a reminder 3 days before each due date and again once it is overdue.
 - **Commissions:** set a default agent percentage in **Settings → Security & privacy → Business rules**. Leads from a channel partner also get that partner's own rate. Commissions start *pending*, become *approved* when the deal closes, and a manager then marks them *paid*. A cancelled deal voids them.
+- **CSV import:** up to 20,000 rows and 8 MB per file. Files over 200 rows are imported by the background worker, with progress and a download of skipped rows.
+- **Call recording:** on by default for AI calls and click-to-call. The customer is told at the start of the call. Switch it off under **Automations, AI assistant**.
 - **Documents:** PDF, JPG, PNG, WEBP or DOCX files up to 5 MB, attached to a lead or deal.
   - Each file's real type is checked from its contents.
   - Files always download; they never open inside the app.
@@ -50,7 +52,7 @@ Every lead is called within 60 seconds, followed up on WhatsApp automatically, s
   - Files are deleted when the customer's data is erased, and they appear in the customer's data export.
   - Each agency's storage is capped by `DOCUMENT_QUOTA_MB`.
 - **Calendar:** on **Deals**, choose "Add visits to my calendar" to get a private iCalendar link. Making a new link stops the old one working.
-- **Consent is opt-in:** leads are contacted automatically only if they agreed to it. That means a ticked box on the form, a consent column in a CSV import, or the customer messaging you first. A STOP reply is honoured on every channel.
+- **Consent is opt-in:** leads are contacted automatically only if they agreed to it. That means a ticked box on the form or the website widget, a consent column in a CSV import, or the customer messaging you first. A STOP reply is honoured on every channel.
 
 ## Design system: orange on white
 
@@ -69,7 +71,9 @@ All colours are tokens at the top of `src/app/globals.css`, so a palette change 
 
 ## Testing & audit
 
-- `npm test`: 81 unit tests. `npm run test:integration`: 64 tests against a real server and Postgres (see `scripts/test-integration.sh`). `npm run test:all`: type-check, lint and both suites.
+- `npm test`: unit tests for parsing, scoring, permissions, settings, translations, the offline models and the startup check.
+- `npm run test:integration`: tests against a real server and Postgres (see `scripts/test-integration.sh`): sign-in and SSO, tenant isolation, lead capture and consent, imports, automations, deals, data export and erasure.
+- `npm run test:all`: type-check, lint and both suites.
 - CI runs all of it on every push (`.github/workflows/ci.yml`).
 - Full code audit: [AUDIT.md](AUDIT.md).
 
@@ -97,10 +101,16 @@ Open `/signup`, create your agency (sample data optional), then go to **Settings
 
 ## Self-host with Docker
 
+Self-hosting needs a written licence from Kinetic Bay. See [LICENSE](LICENSE).
+
 ```bash
 cp .env.example .env            # fill in secrets
 docker compose up -d --build    # postgres + web + worker
 ```
+
+The app and the worker check their settings when they start. A missing or placeholder `DATABASE_URL`, `AUTH_SECRET`, `ENCRYPTION_KEY` or `APP_URL` stops them, with a message in the log that names the setting. Anything optional is only a warning. To check without starting: `npx tsx scripts/check-env.ts`.
+
+To trace an error, search the logs for the reference shown on screen. It is also in the `X-Request-Id` response header.
 
 ## Connecting the channels
 

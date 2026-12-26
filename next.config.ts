@@ -8,6 +8,12 @@ const common = [
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
 
+/**
+ * Pages that must stay out of search results: the CRM, sign-in, the hosted form (it duplicates the agency's
+ * own site) and every link that carries a token or customer data.
+ */
+const NOINDEX = ["/app/:path*", "/api/:path*", "/login", "/f/:path*", "/portal/:path*", "/v/:path*", "/r/:path*", "/t/:path*", "/privacy/:path*"];
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
@@ -24,6 +30,7 @@ const nextConfig: NextConfig = {
         source: "/f/:path*",
         headers: [...common, { key: "Content-Security-Policy", value: "frame-ancestors *; base-uri 'self'; form-action 'self'; object-src 'none'" }],
       },
+      ...NOINDEX.map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] })),
     ];
   },
   turbopack: {

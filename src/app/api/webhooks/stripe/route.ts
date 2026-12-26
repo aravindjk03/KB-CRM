@@ -1,8 +1,9 @@
 import type Stripe from "stripe";
 import { db } from "@/lib/db";
 import { planForPrice, stripe } from "@/lib/billing";
+import { safely } from "@/lib/api";
 
-export async function POST(req: Request) {
+export const POST = safely(async (req: Request) => {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
   if (!secret) return new Response("not configured", { status: 503 });
   let event: Stripe.Event;
@@ -28,4 +29,4 @@ export async function POST(req: Request) {
     });
   }
   return new Response("ok");
-}
+});

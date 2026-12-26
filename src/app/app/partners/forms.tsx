@@ -2,42 +2,48 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, ErrorText, Modal } from "@/components/client";
+import { api, ErrorText, message, Modal } from "@/components/client";
+import { useT } from "@/i18n/client";
+import type { Key } from "@/i18n";
 
-function Simple({ label, url, fields }: { label: string; url: string; fields: { name: string; label: string; type?: string; required?: boolean }[] }) {
+type Field = { name: string; label: Key; type?: string; required?: boolean };
+
+function Simple({ title, url, fields }: { title: Key; url: string; fields: Field[] }) {
+  const { t } = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   return (
     <>
-      <button className="btn-secondary text-xs" onClick={() => setOpen(true)}>+ {label}</button>
-      <Modal open={open} onClose={() => setOpen(false)} title={`New ${label.toLowerCase()}`}>
+      <button className="btn-secondary" onClick={() => setOpen(true)}>{t(title)}</button>
+      <Modal open={open} onClose={() => setOpen(false)} title={t(title)}>
         <form
-          className="space-y-3"
+          className="space-y-4"
           onSubmit={async (e) => {
             e.preventDefault();
             const f = Object.fromEntries(new FormData(e.currentTarget));
+            setErr(null);
             try {
               await api(url, "POST", f);
               setOpen(false);
               router.refresh();
             } catch (x) {
-              setErr(x instanceof Error ? x.message : String(x));
+              setErr(message(x));
             }
           }}
         >
-          {fields.map((f) => <label key={f.name} className="block"><span className="label">{f.label}</span><input name={f.name} type={f.type ?? "text"} step="any" required={f.required} className="input" /></label>)}
+          {fields.map((f) => <label key={f.name} className="block"><span className="label">{t(f.label)}{f.required && " *"}</span><input name={f.name} type={f.type ?? "text"} step="any" required={f.required} className="input" /></label>)}
           <ErrorText error={err} />
-          <button className="btn-primary w-full">Create</button>
+          <button className="btn-primary w-full">{t("common.save")}</button>
         </form>
       </Modal>
     </>
   );
 }
 
+const CONTACT: Field[] = [{ name: "phone", label: "partners.phone", type: "tel" }, { name: "email", label: "leads.fEmail", type: "email" }];
+
 export const NewPartner = () => (
-  <Simple label="Partner" url="/api/partners" fields={[{ name: "name", label: "Name", required: true }, { name: "company", label: "Company" }, { name: "phone", label: "Phone" }, { name: "email", label: "Email", type: "email" }, { name: "commissionPct", label: "Commission %", type: "number" }]} />
+  <Simple title="partners.newPartner" url="/api/partners" fields={[{ name: "name", label: "leads.fName", required: true }, { name: "company", label: "partners.company" }, ...CONTACT, { name: "commissionPct", label: "partners.commission", type: "number" }]} />
 );
-export const NewOwner = () => (
-  <Simple label="Owner" url="/api/owners" fields={[{ name: "name", label: "Name", required: true }, { name: "phone", label: "Phone" }, { name: "email", label: "Email", type: "email" }]} />
-);
+export const NewOwner = () => <Simple title="partners.newOwner" url="/api/owners" fields={[{ name: "name", label: "leads.fName", required: true }, ...CONTACT]} />;

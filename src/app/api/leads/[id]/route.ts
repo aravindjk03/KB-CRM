@@ -7,6 +7,7 @@ import { countryCodeFor, normalizePhone } from "@/lib/phone";
 import { audit } from "@/lib/audit";
 import { logActivity } from "@/lib/activity";
 import { emitEvent } from "@/lib/webhooks";
+import { optionalId, wholeNumber } from "@/lib/validators";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -16,10 +17,10 @@ const patch = z.object({
   email: z.string().trim().email().nullable().optional().or(z.literal("")),
   stage: z.enum(["NEW", "CONTACTED", "QUALIFIED", "VISIT_SCHEDULED", "VISITED", "NEGOTIATION", "BOOKED", "CLOSED_WON", "CLOSED_LOST"]).optional(),
   lostReason: z.string().max(200).optional(),
-  dealValue: z.coerce.number().int().nonnegative().optional(),
+  dealValue: wholeNumber.nonnegative().optional(),
   intent: z.enum(["buy", "rent", "sell", "invest"]).nullable().optional(),
-  budgetMin: z.coerce.number().int().nonnegative().nullable().optional(),
-  budgetMax: z.coerce.number().int().nonnegative().nullable().optional(),
+  budgetMin: wholeNumber.nonnegative().nullable().optional(),
+  budgetMax: wholeNumber.nonnegative().nullable().optional(),
   locations: z.array(z.string().max(80)).optional(),
   propertyTypes: z.array(z.string().max(40)).optional(),
   bedrooms: z.coerce.number().int().min(0).max(20).nullable().optional(),
@@ -27,7 +28,7 @@ const patch = z.object({
   needsLoan: z.boolean().nullable().optional(),
   notes: z.string().max(5000).nullable().optional(),
   tags: z.array(z.string().max(40)).optional(),
-  assignedToId: z.string().nullable().optional(),
+  assignedToId: optionalId,
   nextFollowUpAt: z.string().datetime({ offset: true }).nullable().optional(),
   doNotContact: z.boolean().optional(),
   consentCall: z.boolean().optional(),

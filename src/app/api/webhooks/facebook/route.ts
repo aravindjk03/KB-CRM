@@ -2,13 +2,14 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { db } from "@/lib/db";
 import { getSecrets } from "@/lib/settings";
 import { createLead } from "@/lib/leads";
+import { safely } from "@/lib/api";
 
 /**
  * Facebook / Instagram Lead Ads.
  * Callback URL: {APP_URL}/api/webhooks/facebook?org=<your-agency-slug>
  * Subscribe your Page to the "leadgen" field. Needs a Page access token with leads_retrieval.
  */
-export async function GET(req: Request) {
+export const GET = safely(async (req: Request) => {
   const u = new URL(req.url);
   const org = await db.organization.findUnique({ where: { slug: u.searchParams.get("org") || "" } });
   const verify = org ? getSecrets(org).facebookVerifyToken : null;
@@ -16,9 +17,9 @@ export async function GET(req: Request) {
     return new Response(u.searchParams.get("hub.challenge") || "");
   }
   return new Response("forbidden", { status: 403 });
-}
+});
 
-export async function POST(req: Request) {
+export const POST = safely(async (req: Request) => {
   const u = new URL(req.url);
   const org = await db.organization.findUnique({ where: { slug: u.searchParams.get("org") || "" } });
   if (!org) return new Response("unknown org", { status: 404 });
@@ -53,4 +54,4 @@ export async function POST(req: Request) {
     }
   }
   return new Response("ok");
-}
+});

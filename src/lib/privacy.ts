@@ -14,6 +14,7 @@ import type { Lead, Organization } from "@prisma/client";
 import { db } from "./db";
 import { audit, type Actor } from "./audit";
 import { getSettings } from "./settings";
+import { CLEARED_CALL, clearPersonalData, queueRecordingDeletion, type RecordingOutcome } from "./erase";
 import { sha256 } from "./crypto";
 import { countryCodeFor, normalizePhone } from "./phone";
 
@@ -79,7 +80,7 @@ export async function collectLeadData(organizationId: string, leadId: string) {
 
 export type LeadExport = NonNullable<Awaited<ReturnType<typeof collectLeadData>>>;
 
-function csvCell(v: unknown) {
+export function csvCell(v: unknown) {
   let s = v === null || v === undefined ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
   if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // spreadsheet formula injection guard
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -197,33 +198,17 @@ export function legalHoldUntil(org: Pick<Organization, "settings">, lead: Pick<L
  * so reports stay correct. Irreversible.
  */
 export async function anonymizeLead(organizationId: string, leadId: string, actor: Actor, reason: string, ip?: string | null) {
-  const lead = await db.lead.findFirst({ where: { id: leadId, organizationId } });
+  const lead = await db.lead.findFirst({ where: { id: leadId, organizationId }, include: { organization: true } });
   if (!lead || lead.anonymizedAt) return false;
-  const label = `Deleted customer #${lead.id.slice(-6)}`;
-  await db.$transaction([
-    db.lead.update({
-      where: { id: lead.id },
-      data: {
-        name: label, phone: null, phoneNormalized: null, email: null, notes: null, tags: [], locations: [], externalId: null,
-        scoreReason: null, winFactors: undefined, doNotContact: true, consentCall: false, consentWhatsapp: false, consentSms: false, consentEmail: false,
-        anonymizedAt: new Date(), referralCode: sha256(`${lead.id}:${Date.now()}`).slice(0, 64),
-      },
-    }),
-    db.message.updateMany({ where: { leadId: lead.id }, data: { body: "[deleted]", to: null, from: null, subject: null } }),
-    db.call.updateMany({ where: { leadId: lead.id }, data: { transcript: [], summary: null, recordingUrl: null, extracted: undefined } }),
-    db.activity.updateMany({ where: { leadId: lead.id }, data: { body: null, meta: undefined } }),
-    db.siteVisit.updateMany({ where: { leadId: lead.id }, data: { feedback: null, checkInLat: null, checkInLng: null } }),
-    db.trackingLink.deleteMany({ where: { leadId: lead.id } }),
-    // KYC copies, agreements and receipts are personal data: the files go, the deal figures stay for reporting
-    db.document.deleteMany({ where: { organizationId, OR: [{ leadId: lead.id }, { deal: { leadId: lead.id } }] } }),
-    db.deal.updateMany({ where: { organizationId, leadId: lead.id }, data: { notes: null, cancelReason: null } }),
-    db.dealPayment.updateMany({ where: { deal: { organizationId, leadId: lead.id } }, data: { reference: null } }),
-    db.sequenceEnrollment.updateMany({ where: { leadId: lead.id }, data: { status: "stopped" } }),
-    db.job.updateMany({ where: { organizationId, status: "PENDING", payload: { path: ["leadId"], equals: lead.id } }, data: { status: "CANCELLED" } }),
-    db.duplicateSuggestion.deleteMany({ where: { OR: [{ leadAId: lead.id }, { leadBId: lead.id }] } }),
-  ]);
-  await audit(organizationId, actor, "privacy.anonymize", { type: "lead", id: lead.id }, { reason }, ip);
+  const { organization, ...row } = lead;
+  const recordings = await db.$transaction((tx) => clearPersonalData(tx, organization, row, `Deleted customer #${lead.id.slice(-6)}`), { timeout: 60_000, maxWait: 15_000 });
+  await audit(organizationId, actor, "privacy.anonymize", { type: "lead", id: lead.id }, { reason, ...recordingMeta(recordings) }, ip);
   return true;
+}
+
+/** For the audit log. Recordings of a disconnected Twilio account can only be deleted by the agency, in that account. */
+function recordingMeta(r: RecordingOutcome) {
+  return { recordingsQueuedForDeletion: r.queued, ...(r.notDeletable ? { recordingsLeftInTwilio: r.notDeletable, recordingsLeftBecause: "Twilio is not connected" } : {}) };
 }
 
 /** Delete request: anonymise now, or schedule it for when the legal hold ends. */
@@ -264,24 +249,53 @@ export async function applyRetention(org: Organization) {
   const now = Date.now();
   const days = (n: number) => new Date(now - n * 86400_000);
   const actor: Actor = { type: "system", label: "retention policy" };
-  const result = { anonymized: 0, spamDeleted: 0, recordingsCleared: 0, messagesRedacted: 0, holdsReleased: 0 };
+  const result = { anonymized: 0, spamDeleted: 0, recordingsCleared: 0, recordingsLeftInTwilio: 0, messagesRedacted: 0, holdsReleased: 0 };
+  const notOnHold = { OR: [{ leadId: null }, { lead: { OR: [{ legalHoldUntil: null }, { legalHoldUntil: { lt: new Date() } }] } }] };
 
   if (r.lostLeadAnonymizeDays > 0) {
     const old = await db.lead.findMany({ where: { organizationId: org.id, stage: "CLOSED_LOST", anonymizedAt: null, OR: [{ closedAt: { lt: days(r.lostLeadAnonymizeDays) } }, { closedAt: null, updatedAt: { lt: days(r.lostLeadAnonymizeDays) } }] }, select: { id: true }, take: 2000 });
     for (const l of old) if (await anonymizeLead(org.id, l.id, actor, `lost lead inactive > ${r.lostLeadAnonymizeDays} days`)) result.anonymized++;
   }
   if (r.spamDeleteDays > 0) {
-    const del = await db.lead.deleteMany({ where: { organizationId: org.id, isSpam: true, createdAt: { lt: days(r.spamDeleteDays) } } });
-    result.spamDeleted = del.count;
+    // Cleared first: deleting a lead leaves its messages and calls behind, without a lead
+    const spam = await db.lead.findMany({ where: { organizationId: org.id, isSpam: true, createdAt: { lt: days(r.spamDeleteDays) } }, take: 2000 });
+    for (const l of spam) {
+      const rec = await db.$transaction(
+        async (tx) => {
+          const cleared = await clearPersonalData(tx, org, l, "Deleted spam");
+          await tx.lead.delete({ where: { id: l.id } });
+          return cleared;
+        },
+        { timeout: 60_000, maxWait: 15_000 },
+      );
+      result.spamDeleted++;
+      result.recordingsLeftInTwilio += rec.notDeletable;
+    }
   }
   if (r.callRecordingDays > 0) {
-    const c = await db.call.updateMany({ where: { organizationId: org.id, createdAt: { lt: days(r.callRecordingDays) }, OR: [{ recordingUrl: { not: null } }, { summary: { not: null } }], AND: [{ OR: [{ leadId: null }, { lead: { OR: [{ legalHoldUntil: null }, { legalHoldUntil: { lt: new Date() } }] } }] }] }, data: { recordingUrl: null, transcript: [], summary: null } });
-    result.recordingsCleared = c.count;
+    const old = { organizationId: org.id, createdAt: { lt: days(r.callRecordingDays) }, AND: [notOnHold] };
+    for (;;) {
+      const calls = await db.call.findMany({ where: { ...old, OR: [{ recordingUrl: { not: null } }, { summary: { not: null } }, { transcript: { not: [] } }] }, select: { id: true, providerSid: true }, take: 500 });
+      if (!calls.length) break;
+      const rec = await db.$transaction(async (tx) => {
+        await tx.call.updateMany({ where: { id: { in: calls.map((c) => c.id) } }, data: CLEARED_CALL });
+        return queueRecordingDeletion(tx, org, calls.map((c) => c.providerSid));
+      });
+      result.recordingsCleared += calls.length;
+      result.recordingsLeftInTwilio += rec.notDeletable;
+    }
+    // the summary is also on the customer's timeline
+    await db.activity.updateMany({ where: { ...old, type: "ai", title: { startsWith: "Call summary" }, body: { not: null } }, data: { body: null } });
   }
   if (r.messageDays > 0) {
-    const m = await db.message.updateMany({ where: { organizationId: org.id, createdAt: { lt: days(r.messageDays) }, body: { not: "[deleted]" }, lead: { OR: [{ legalHoldUntil: null }, { legalHoldUntil: { lt: new Date() } }] } }, data: { body: "[deleted]" } });
+    const old = { organizationId: org.id, createdAt: { lt: days(r.messageDays) }, AND: [notOnHold] };
+    const m = await db.message.updateMany({ where: { ...old, body: { not: "[deleted]" } }, data: { body: "[deleted]", subject: null } });
     result.messagesRedacted = m.count;
+    await db.activity.updateMany({ where: { ...old, type: "message", body: { not: null } }, data: { body: null } });
   }
+  // Imports: unprocessed rows of one that failed are kept a week (so it can be retried), the summary for 90 days
+  await db.leadImportChunk.deleteMany({ where: { import: { organizationId: org.id, status: { notIn: ["queued", "running"] }, createdAt: { lt: days(7) } } } });
+  await db.leadImport.deleteMany({ where: { organizationId: org.id, status: { notIn: ["queued", "running"] }, createdAt: { lt: days(90) } } });
   // delete requests that were waiting for a legal hold to end
   const due = await db.dataRequest.findMany({ where: { organizationId: org.id, status: "on_hold", scheduledFor: { lte: new Date() } }, take: 500 });
   for (const d of due) {

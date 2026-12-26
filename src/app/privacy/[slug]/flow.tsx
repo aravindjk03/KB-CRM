@@ -50,7 +50,7 @@ export function PrivacyFlow({ slug }: { slug: string }) {
         }}
       >
         <p className="text-sm text-muted">{msg}</p>
-        <input className="input text-center text-lg tracking-[0.5em]" inputMode="numeric" maxLength={6} required pattern="\d{6}" placeholder="••••••" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+        <label className="block"><span className="label">{t("pubPrivacy.code")}</span><input className="input text-center text-lg tracking-[0.5em]" inputMode="numeric" autoComplete="one-time-code" maxLength={6} required pattern="\d{6}" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></label>
         {type === "export" && (
           <fieldset>
             <legend className="label">{t("privacy.chooseFormat")}</legend>
@@ -63,7 +63,7 @@ export function PrivacyFlow({ slug }: { slug: string }) {
             </div>
           </fieldset>
         )}
-        {err && <p className="text-sm text-rose-700 dark:text-rose-300">{err}</p>}
+        {err && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{err}</p>}
         <button className={type === "delete" ? "btn-danger w-full" : "btn-primary w-full"} disabled={busy}>{type === "delete" ? <Trash2 className="h-4 w-4" /> : <Download className="h-4 w-4" />}{t("pubPrivacy.verify")}</button>
       </form>
     );
@@ -100,7 +100,7 @@ export function PrivacyFlow({ slug }: { slug: string }) {
         </div>
       </fieldset>
       <label className="block"><span className="label">{t("pubPrivacy.contact")}</span><input className="input" required value={contact} onChange={(e) => setContact(e.target.value)} /></label>
-      {err && <p className="text-sm text-rose-700 dark:text-rose-300">{err}</p>}
+      {err && <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{err}</p>}
       <button className="btn-primary w-full" disabled={busy}>{t("pubPrivacy.send")}</button>
     </form>
   );

@@ -1,5 +1,6 @@
 // Long-running background worker: `npm run worker`. Processes the job queue every few seconds.
 import { processDueJobs, scheduleDailyJobs } from "../src/lib/jobs";
+import { enforceEnv } from "../src/lib/env";
 
 let lastDaily = "";
 let stopping = false;
@@ -8,6 +9,7 @@ process.on("SIGTERM", () => (stopping = true));
 process.on("SIGINT", () => (stopping = true));
 
 async function loop() {
+  enforceEnv("worker");
   console.log("[worker] started");
   while (!stopping) {
     try {

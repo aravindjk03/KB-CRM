@@ -8,6 +8,7 @@ import { audit, type Actor } from "./audit";
 import { changeStage } from "./leads";
 import { money } from "./format";
 import { isManager, leadScope, type CurrentUser } from "./auth";
+import { optionalId } from "./validators";
 
 /** Deals a user may see: managers see all; agents see deals they own or on leads they can see. */
 export function dealScope(user: CurrentUser) {
@@ -22,19 +23,19 @@ export type DealStage = (typeof DEAL_STAGES)[number];
 export const OPEN_STAGES: DealStage[] = ["negotiation", "token_paid", "agreement", "registration"];
 
 const MONEY = z.coerce.number().int().min(0).max(2_000_000_000);
-const day = z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/));
+const day = z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((v) => !isNaN(Date.parse(v)), "Not a real date"));
 const toDate = (v: string | null | undefined) => (v ? new Date(v.length === 10 ? `${v}T00:00:00Z` : v) : v === null ? null : undefined);
 
 export const dealInput = z.object({
   leadId: z.string().min(1).max(40),
-  propertyId: z.string().max(40).nullable().optional(),
+  propertyId: optionalId,
   title: z.string().trim().min(1).max(160),
   kind: z.enum(["sale", "rent", "lease"]).default("sale"),
   value: MONEY,
   bookingAmount: MONEY.nullable().optional(),
   expectedCloseDate: day.nullable().optional(),
   notes: z.string().trim().max(5000).nullable().optional(),
-  ownerId: z.string().max(40).nullable().optional(),
+  ownerId: optionalId,
   // optional payment plan; defaults to token + balance when a booking amount is given
   payments: z.array(z.object({ label: z.string().trim().min(1).max(80), amount: MONEY, dueDate: day.nullable().optional() })).max(24).optional(),
 });
@@ -48,7 +49,7 @@ export const dealPatch = z.object({
   agreementDate: day.nullable().optional(),
   cancelReason: z.string().trim().max(300).nullable().optional(),
   notes: z.string().trim().max(5000).nullable().optional(),
-  ownerId: z.string().max(40).nullable().optional(),
+  ownerId: optionalId,
 });
 
 export const paymentInput = z.object({ label: z.string().trim().min(1).max(80), amount: MONEY, dueDate: day.nullable().optional(), reference: z.string().trim().max(80).nullable().optional() });

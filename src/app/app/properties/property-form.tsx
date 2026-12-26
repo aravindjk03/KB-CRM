@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, ErrorText, Modal } from "@/components/client";
+import { api, ErrorText, message, Modal } from "@/components/client";
+import { label } from "@/components/labels";
 import { useT } from "@/i18n/client";
 import { Plus } from "lucide-react";
 
@@ -36,10 +37,10 @@ export function PropertyForm({ owners, initial }: { owners: { id: string; name: 
   const p = initial ?? {};
   return (
     <>
-      <button className={initial ? "btn-secondary" : "btn-primary"} onClick={() => setOpen(true)}>{initial ? t("common.edit") : <><Plus className="h-4 w-4" />{t("props.add")}</>}</button>
-      <Modal open={open} onClose={() => setOpen(false)} title={initial ? t("common.edit") : t("props.add")}>
+      <button data-tour={initial ? undefined : "property-new"} className={initial ? "btn-secondary" : "btn-primary"} onClick={() => setOpen(true)}>{initial ? t("common.edit") : <><Plus className="h-4 w-4" aria-hidden />{t("props.add")}</>}</button>
+      <Modal open={open} onClose={() => setOpen(false)} title={initial ? t("props.edit") : t("props.add")}>
         <form
-          className="grid max-h-[75vh] grid-cols-2 gap-3 overflow-y-auto pr-1"
+          className="grid grid-cols-2 gap-x-3 gap-y-4"
           onSubmit={async (e) => {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
@@ -63,8 +64,8 @@ export function PropertyForm({ owners, initial }: { owners: { id: string; name: 
                 address: f.get("address") || null,
                 amenities: list("amenities", /,/),
                 images: list("images", /\s+/),
-                brochureUrl: f.get("brochureUrl") || "",
-                tourUrl: f.get("tourUrl") || "",
+                brochureUrl: f.get("brochureUrl") || null,
+                tourUrl: f.get("tourUrl") || null,
                 ownerId: f.get("ownerId") || null,
               };
               if (initial?.id) await api(`/api/properties/${initial.id}`, "PATCH", payload);
@@ -75,29 +76,29 @@ export function PropertyForm({ owners, initial }: { owners: { id: string; name: 
               setOpen(false);
               router.refresh();
             } catch (x) {
-              setErr(x instanceof Error ? x.message : String(x));
+              setErr(message(x));
             } finally {
               setBusy(false);
             }
           }}
         >
-          <label className="block col-span-2"><span className="label">Title *</span><input name="title" required defaultValue={p.title} className="input" placeholder="Skyline Residency 3BHK" /></label>
-          <label className="block"><span className="label">Listing</span><select name="listingType" defaultValue={p.listingType ?? "SALE"} className="input"><option value="SALE">For sale</option><option value="RENT">For rent</option></select></label>
-          <label className="block"><span className="label">Type</span><select name="propertyType" defaultValue={p.propertyType ?? "apartment"} className="input">{["apartment", "villa", "independent house", "plot", "office", "shop", "warehouse", "farmland"].map((t) => <option key={t}>{t}</option>)}</select></label>
-          <label className="block"><span className="label">Price * {p.listingType === "RENT" ? "(per month)" : ""}</span><input name="price" type="number" min="1" required defaultValue={p.price} className="input" /></label>
-          <label className="block"><span className="label">Status</span><select name="status" defaultValue={p.status ?? "AVAILABLE"} className="input">{["AVAILABLE", "ON_HOLD", "SOLD", "RENTED", "DRAFT"].map((s) => <option key={s}>{s}</option>)}</select></label>
-          <label className="block"><span className="label">Area (sqft)</span><input name="areaSqft" type="number" defaultValue={p.areaSqft ?? ""} className="input" /></label>
-          <label className="block"><span className="label">Bedrooms</span><input name="bedrooms" type="number" defaultValue={p.bedrooms ?? ""} className="input" /></label>
-          <label className="block"><span className="label">Bathrooms</span><input name="bathrooms" type="number" defaultValue={p.bathrooms ?? ""} className="input" /></label>
-          <label className="block"><span className="label">Owner</span><select name="ownerId" defaultValue={p.ownerId ?? ""} className="input"><option value="">—</option>{owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
-          <label className="block"><span className="label">Locality *</span><input name="locality" required defaultValue={p.locality} className="input" /></label>
-          <label className="block"><span className="label">City *</span><input name="city" required defaultValue={p.city} className="input" /></label>
-          <label className="block col-span-2"><span className="label">Address</span><input name="address" defaultValue={p.address ?? ""} className="input" /></label>
-          <label className="block col-span-2"><span className="label">Amenities (comma separated)</span><input name="amenities" defaultValue={p.amenities?.join(", ")} className="input" /></label>
-          <label className="block col-span-2"><span className="label">Image URLs (space or new-line separated)</span><textarea name="images" defaultValue={p.images?.join("\n")} rows={2} className="input" /></label>
-          <label className="block"><span className="label">Brochure URL</span><input name="brochureUrl" type="url" defaultValue={p.brochureUrl ?? ""} className="input" /></label>
-          <label className="block"><span className="label">360° tour URL</span><input name="tourUrl" type="url" defaultValue={p.tourUrl ?? ""} className="input" /></label>
-          <label className="block col-span-2"><span className="label">Description / notes</span><textarea name="description" defaultValue={p.description ?? ""} rows={3} className="input" /></label>
+          <label className="block col-span-2"><span className="label">{t("props.fTitle")} *</span><input name="title" required defaultValue={p.title} className="input" placeholder="Skyline Residency 3BHK" /></label>
+          <label className="block"><span className="label">{t("props.fListing")}</span><select name="listingType" defaultValue={p.listingType ?? "SALE"} className="input"><option value="SALE">{t("props.forSale")}</option><option value="RENT">{t("props.forRent")}</option></select></label>
+          <label className="block"><span className="label">{t("props.fType")}</span><select name="propertyType" defaultValue={p.propertyType ?? "apartment"} className="input">{["apartment", "villa", "independent house", "plot", "office", "shop", "warehouse", "farmland"].map((x) => <option key={x} value={x}>{label(t, "propType", x)}</option>)}</select></label>
+          <label className="block"><span className="label">{t("props.fPrice")} * {p.listingType === "RENT" ? t("props.perMonth") : ""}</span><input name="price" type="number" min="1" required defaultValue={p.price} className="input" /></label>
+          <label className="block"><span className="label">{t("props.fStatus")}</span><select name="status" defaultValue={p.status ?? "AVAILABLE"} className="input">{["AVAILABLE", "ON_HOLD", "SOLD", "RENTED", "DRAFT"].map((s) => <option key={s} value={s}>{label(t, "propStatus", s)}</option>)}</select></label>
+          <label className="block"><span className="label">{t("props.fArea")}</span><input name="areaSqft" type="number" defaultValue={p.areaSqft ?? ""} className="input" /></label>
+          <label className="block"><span className="label">{t("leads.fBedrooms")}</span><input name="bedrooms" type="number" defaultValue={p.bedrooms ?? ""} className="input" /></label>
+          <label className="block"><span className="label">{t("props.fBathrooms")}</span><input name="bathrooms" type="number" defaultValue={p.bathrooms ?? ""} className="input" /></label>
+          <label className="block"><span className="label">{t("props.fOwner")}</span><select name="ownerId" defaultValue={p.ownerId ?? ""} className="input"><option value="">{t("common.notSet")}</option>{owners.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+          <label className="block"><span className="label">{t("props.fLocality")} *</span><input name="locality" required defaultValue={p.locality} className="input" /></label>
+          <label className="block"><span className="label">{t("props.fCity")} *</span><input name="city" required defaultValue={p.city} className="input" /></label>
+          <label className="block col-span-2"><span className="label">{t("props.fAddress")}</span><input name="address" defaultValue={p.address ?? ""} className="input" /></label>
+          <label className="block col-span-2"><span className="label">{t("props.fAmenities")}</span><input name="amenities" defaultValue={p.amenities?.join(", ")} className="input" /></label>
+          <label className="block col-span-2"><span className="label">{t("props.fImages")}</span><textarea name="images" defaultValue={p.images?.join("\n")} rows={2} className="input" /></label>
+          <label className="block"><span className="label">{t("props.fBrochure")}</span><input name="brochureUrl" type="url" defaultValue={p.brochureUrl ?? ""} className="input" /></label>
+          <label className="block"><span className="label">{t("props.fTour")}</span><input name="tourUrl" type="url" defaultValue={p.tourUrl ?? ""} className="input" /></label>
+          <label className="block col-span-2"><span className="label">{t("props.fDescription")}</span><textarea name="description" defaultValue={p.description ?? ""} rows={3} className="input" /></label>
           <div className="col-span-2"><ErrorText error={err} /><button className="btn-primary w-full" disabled={busy}>{busy ? t("common.working") : t("common.save")}</button></div>
         </form>
       </Modal>

@@ -68,7 +68,7 @@ Run them: `npm test` (unit) · `npm run test:integration` (needs Postgres; see t
 1. **Prisma CLI advisories** (`effect` ReDoS, `deepmerge-ts`): these sit in the CLI's config loader and run only at build/migration time on developer-controlled files; users can't reach them. They clear with the Prisma 7 upgrade (a breaking change, so it should be planned separately). CI fails only on *critical* advisories for this reason.
 2. **Account lockout can be triggered by an attacker** to block a user for 15 minutes. This is the standard trade-off; a WAF/CAPTCHA in front of login mitigates it.
 3. **Agents control their own "click-to-call" phone number.** A malicious insider could direct bridged calls to a premium number. Consider admin approval of agent numbers.
-4. **Missing data-subject tooling** (export or delete a customer's data on request). This is needed for GDPR / India's DPDP Act before large-scale use.
+4. **Data-subject tooling** (export or delete a customer's data on request) was missing at the time of this review. It was added on 19 Dec 2026 and completed on 23 Dec 2026; see the addenda.
 5. Before production: put the app behind a CDN/WAF, set `CLIENT_IP_HEADER` to match your host, add CAPTCHA (e.g. Turnstile) on public forms, use strong unique secrets, enable encrypted daily backups, and commission an independent penetration test.
 
 ---
@@ -132,12 +132,40 @@ The full review is in [grill-report-2026-12-23.md](grill-report-2026-12-23.md). 
 
 **Product (A9):** deals, payment milestones, commissions, a document vault, a calendar feed, opt-in consent, and CSV import with consent and a reason for each failed row.
 
+### Closed after the review
+
+These were listed as open in the first version of this addendum.
+
+| ID | What was open | How it works now | Test |
+|---|---|---|---|
+| S5 | An admin could declare any company domain for single sign-on | The domain must be proven with a DNS TXT record: `_proppulse.<domain>` containing `proppulse-verify=<token>`. Automatic accounts, account linking, sign-in discovery and required SSO work only for proven domains. | `SSO domain ownership` |
+| E12 | Configuration was not checked at startup | `src/lib/env.ts` checks it when the web app and the worker start. Missing essentials stop the start, everything else is a warning. Messages name the variable and never print its value. | unit `backend-hardening` |
+| E13 | No request IDs | Every response has `X-Request-Id`, log lines carry the same ID, and a 500 shows it as a reference the customer can quote. | `request ids` |
+| X15 | Large CSV imports ran within the request | Up to 200 rows are still imported at once. Larger files (up to 20,000 rows and 8 MB) are stored in chunks and imported by the worker, with progress, a list of skipped rows, and a safe resume after a crash. One import at a time per agency. | `background CSV import` |
+| A5 | Import cycles between `leads`, `jobs` and `automation` | Queueing (`src/lib/queue.ts`) is separate from running jobs (`src/lib/jobs.ts`). A test fails if a cycle returns in `src/lib`. | unit `import-cycles` |
+| A7 | Settings JSON was not validated as a whole | One schema (`src/lib/settings-schema.ts`) is used when saving and when reading. A damaged value falls back to its default and is logged, and the other settings are kept. | `damaged settings` |
+
+**Domains saved before this release** have 30 days to be proven. Until then they work as before, and admins are reminded every week. After that, automatic accounts and linking stop and required SSO is paused, so staff can still sign in with a password. If another agency proves the same domain first, it goes to that agency. A proven domain is not checked again later.
+
+**Enquiry confirmation.** The form and the website widget used to promise a call "within minutes" in every case. They now say what will happen for that enquiry: a message, a call, both, or a person getting back. This depends on consent, connected channels, automation settings and quiet hours (`src/lib/follow-up.ts`).
+
+**Consent in the website widget.** The widget sent `consent: true` for everyone. It now has the same unticked checkbox and privacy link as the hosted form and sends the real answer. An enquiry without consent is accepted, and nobody is called or messaged automatically.
+
+**Erasure was incomplete.** Deleting a customer left their details in call summaries, task and timeline titles, notifications, job payloads, audit details and import files, and left recordings in Twilio. `src/lib/erase.ts` now clears all of them. Recordings are deleted in the agency's Twilio account by a job that retries. If there are no credentials, or the job gives up, the audit log says so. The retention sweep does the same for recordings past their period. `tests/integration/erasure.test.ts` fills every one of these places, erases the customer and searches every table for the name, phone and email.
+
+**Call disclosure.** The AI greeting says that the caller is an automated assistant and, while recording is on, that the call is recorded. Click-to-call plays a recording notice to the customer before connecting. Recording can be switched off in the AI assistant settings.
+
+**Bad input that caused a 500.** A blank logo, brochure or tour link crashed the link check. A probe of the main create and update endpoints with about 1,800 unusual requests then found more: NUL characters, half surrogate pairs, numbers above 32 bits, impossible dates and a blank "none" choice for a related record. All of them now save correctly or return 400 (`parseJson` in `src/lib/api.ts`, `src/lib/validators.ts`). Test: `tests/integration/input.test.ts`.
+
+**Waking a sleeping free instance.** `scripts/start-single.sh` starts the Prisma CLI only when a migration is waiting, and starts the worker 15 seconds after the web app so they do not compete for the processor.
+
+**Migration.** `20261223180000_sso_domains_lead_imports` only adds tables, so the previous version keeps running during a deployment. Acceptances of the legal documents no longer depend on the organisation row, so the evidence outlives a deleted workspace.
+
 ### Still open (accepted for now)
 
-- **S5:** proving ownership of an SSO domain with a DNS TXT record. Today an admin-declared domain is accepted, and a domain can only be claimed by one agency.
-- **E12, E13:** checking configuration at startup, and request IDs in error logs.
-- **X15:** very large CSV imports (5,000 rows) run within the request instead of as a background job.
-- **A5, A7:** untangling import cycles between `leads`, `jobs` and `automation`, and validating the settings JSON as a whole.
+- Text about a customer that staff typed into another customer's record, a property, an owner or a partner is not found by erasure.
+- Message logs at Twilio and copies at the email provider are not deleted by erasure.
+- Facebook and Instagram lead ads are treated as consented, because the consent wording sits in the ad's own form.
 
 ### Verification
 

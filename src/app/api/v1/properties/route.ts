@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
-import { CORS_HEADERS, errorResponse, json } from "@/lib/api";
+import { CORS_HEADERS, errorResponse, json, parseJson } from "@/lib/api";
 import { orgFromApiKey } from "@/lib/apikey";
-import { enqueue } from "@/lib/jobs";
+import { enqueue } from "@/lib/queue";
 import { propertyInput } from "../../properties/schema";
 
 export function OPTIONS() {
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const org = await orgFromApiKey(req);
-    const input = propertyInput.parse(await req.json());
+    const input = propertyInput.parse(parseJson(await req.text()));
     const p = await db.property.create({ data: { ...input, brochureUrl: input.brochureUrl || null, tourUrl: input.tourUrl || null, ownerId: null, organizationId: org.id } });
     if (p.status === "AVAILABLE") await enqueue(org.id, "match_property", { propertyId: p.id }, { delaySeconds: 30 });
     return json({ data: p }, 201);

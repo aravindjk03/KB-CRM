@@ -5,9 +5,10 @@ import { normalizePhone } from "@/lib/phone";
 import { createLead } from "@/lib/leads";
 import { createInboundCall, voiceStep } from "@/lib/voice";
 import { appUrl } from "@/lib/settings";
+import { safely } from "@/lib/api";
 
 /** Configure this as the "A call comes in" webhook on your Twilio number. */
-export async function POST(req: Request) {
+export const POST = safely(async (req: Request) => {
   const params = await formParams(req);
   const org = (await routeInbound(params.To || "", params.From || ""))?.org ?? null;
   const r = twiml();
@@ -23,4 +24,4 @@ export async function POST(req: Request) {
   }
   const call = await createInboundCall(org, lead, params.CallSid);
   return xml(await voiceStep(call.id, "start", params));
-}
+});

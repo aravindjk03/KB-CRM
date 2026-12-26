@@ -28,7 +28,7 @@ export async function POST(req: Request) {
       throw new HttpError(401, "Wrong email or password");
     }
     await resetRateLimit(acctKey);
-    if (!passwordLoginAllowed(user)) throw new HttpError(403, "Your workspace requires single sign-on. Use “Continue with Google/Microsoft/SSO”.");
+    if (!(await passwordLoginAllowed(user))) throw new HttpError(403, "Your workspace requires single sign-on. Use “Continue with Google/Microsoft/SSO”.");
     await setSessionCookie(user);
     await recordLogin(user, req, "password");
     return json({ ok: true });

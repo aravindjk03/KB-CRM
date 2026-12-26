@@ -1,5 +1,5 @@
 import { route, json, HttpError } from "@/lib/api";
-import { retryJob } from "@/lib/jobs";
+import { retryJob } from "@/lib/queue";
 import { audit } from "@/lib/audit";
 
 type Ctx = { params: Promise<{ id: string }> };

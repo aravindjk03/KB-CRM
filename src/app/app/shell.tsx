@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
-  Bell, Building2, CalendarCheck2, CheckSquare, ChevronDown, Columns3, ExternalLink, Handshake, Inbox, Landmark, LayoutDashboard, LineChart, LogOut, Menu, Phone, Search, Settings, Users, Workflow, X,
+  Bell, Building2, CalendarCheck2, CheckSquare, ChevronDown, Columns3, ExternalLink, FileText, GraduationCap, Handshake, Inbox, Landmark, LayoutDashboard, LineChart, LogOut, Menu, Phone, Search, Settings, Users, Workflow, X,
 } from "lucide-react";
 import { api } from "@/components/client";
 import { LanguageSwitcher, useT } from "@/i18n/client";
@@ -153,7 +153,7 @@ export function BottomNav({ items }: { items: NavItem[] }) {
   const { t } = useT();
   const active = useActive();
   return (
-    <nav aria-label={t("nav.quick")} className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label={t("nav.quick")} data-tour="nav-bottom" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
       <div className="mx-auto grid max-w-md grid-cols-5">
         {items.map((i) => {
           const Icon = ICONS[i.icon];
@@ -161,7 +161,7 @@ export function BottomNav({ items }: { items: NavItem[] }) {
           return (
             <Link key={i.href} href={i.href} aria-current={on ? "page" : undefined} className={`flex min-h-14 flex-col items-center justify-center gap-1 border-t-2 text-[10.5px] font-medium ${on ? "border-brand text-brand" : "border-transparent text-muted"}`}>
               <Icon className="h-5 w-5" strokeWidth={on ? 2.2 : 1.8} aria-hidden />
-              <span className="max-w-full truncate px-1">{i.label}</span>
+              <span className="max-w-full px-0.5 text-center leading-tight">{i.label}</span>
             </Link>
           );
         })}
@@ -208,6 +208,8 @@ export function UserMenu({ name, email, role, publicHref }: { name: string; emai
           </div>
           <div className="pt-1.5">
             {publicHref && <Link href={publicHref} target="_blank" onClick={() => setOpen(false)} className={MENU_ITEM}><ExternalLink className="h-4 w-4 text-muted" aria-hidden />{t("nav.publicListings")}</Link>}
+            <Link href="/app/getting-started" onClick={() => setOpen(false)} className={MENU_ITEM}><GraduationCap className="h-4 w-4 text-muted" aria-hidden />{t("guide.menu")}</Link>
+            <Link href="/legal" onClick={() => setOpen(false)} className={MENU_ITEM}><FileText className="h-4 w-4 text-muted" aria-hidden />{t("legal.title")}</Link>
             <button
               className={MENU_ITEM}
               onClick={async () => {
@@ -250,6 +252,7 @@ export function Notifications({ initialUnread }: { initialUnread: number }) {
         className={BAR_BUTTON}
         aria-label={unread ? `${t("nav.notifications")} (${unread})` : t("nav.notifications")}
         aria-expanded={open}
+        data-tour="alerts"
         onClick={async () => {
           setOpen(!open);
           if (!open && unread) {

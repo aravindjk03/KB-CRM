@@ -55,7 +55,7 @@ export const PLANS: PlanDef[] = [
     users: 1000,
     leadsPerMonth: 100000,
     aiCallsPerMonth: 10000,
-    features: ["Everything in Growth", "Multi-branch & unlimited users", "Bring your own Twilio/AI keys", "Priority support & SLA"],
+    features: ["Everything in Growth", "Multi-branch & unlimited users", "Bring your own Twilio/AI keys", "Priority support, SLA by agreement"],
     stripePriceEnv: "STRIPE_PRICE_ENTERPRISE",
   },
 ];
@@ -89,7 +89,7 @@ export async function usage(orgId: string) {
 }
 
 export async function checkLimit(org: Organization, kind: "users" | "leads" | "aiCalls") {
-  if (!subscriptionActive(org)) throw new HttpError(402, "Subscription inactive — please choose a plan in Settings → Billing");
+  if (!subscriptionActive(org)) throw new HttpError(402, "Subscription inactive — please choose a plan in Settings, under Billing");
   const limits = planLimits(org);
   if (limits.users === Infinity) return;
   const u = await usage(org.id);
@@ -97,7 +97,7 @@ export async function checkLimit(org: Organization, kind: "users" | "leads" | "a
     (kind === "users" && u.users >= limits.users) ||
     (kind === "leads" && u.leads >= limits.leadsPerMonth) ||
     (kind === "aiCalls" && u.aiCalls >= limits.aiCallsPerMonth);
-  if (over) throw new HttpError(402, `Plan limit reached for ${kind}. Upgrade in Settings → Billing.`);
+  if (over) throw new HttpError(402, `Plan limit reached for ${kind}. Upgrade in Settings, under Billing.`);
 }
 
 let stripeClient: Stripe | null = null;

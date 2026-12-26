@@ -56,7 +56,7 @@ describe("authentication", () => {
     expect((await new Client().req("/api/auth/login", { body: { email, password: "password123" } })).status).toBe(429);
   });
   it("enforces strong passwords at signup", async () => {
-    const r = await new Client().req("/api/auth/signup", { body: { agencyName: "Weak Co", name: "W", email: `weak${Date.now()}@t.dev`, password: "password" } });
+    const r = await new Client().req("/api/auth/signup", { body: { agencyName: "Weak Co", name: "W", email: `weak${Date.now()}@t.dev`, password: "password", acceptTerms: true } });
     expect(r.status).toBe(400);
   });
   it("changing password signs out other sessions", async () => {
@@ -197,8 +197,8 @@ describe("public lead capture", () => {
     const body = { name: "Meera", phone: P("9844400001"), consent: true, language: "ta" };
     const r1 = await new Client().req(`/api/public/leads/${slug}`, { body });
     const r2 = await new Client().req(`/api/public/leads/${slug}`, { body });
-    expect(r1.json).toEqual({ ok: true });
-    expect(r2.json).toEqual({ ok: true });
+    expect(r1.json).toEqual({ ok: true, followUp: { next: "person" } }); // nothing is connected in this agency
+    expect(r2.json).toEqual(r1.json);
   });
   it("limits submissions per phone number (anti call-bombing)", async () => {
     const { slug } = await newAgency();

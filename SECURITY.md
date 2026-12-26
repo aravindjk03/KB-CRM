@@ -27,6 +27,10 @@
 - **Tenant isolation:** every query is scoped by `organizationId`. API keys resolve to exactly one tenant.
 - **Secrets:** tenant credentials are encrypted with AES-256-GCM and are write-only (never returned to the browser). API keys are stored as SHA-256 hashes and shown once.
 - **Sessions:** HS256 JWT in an `httpOnly`, `SameSite=Lax` cookie (`Secure` in production). The user is re-loaded on every request, so deactivation takes effect immediately.
+- **Company single sign-on:** a domain must be proven with a DNS TXT record before it can create or link accounts, or before SSO can be required.
+- **Startup check:** the app and the worker refuse to start with missing or placeholder secrets. The messages never include values.
+- **Request IDs:** each response and log line shares an `X-Request-Id`, so an error a customer reports can be found.
+- **Erasure:** deleting a customer clears their details from every table (`src/lib/erase.ts`, tested against the whole database) and deletes their recordings in the agency's Twilio account. What could not be deleted is written to the audit log.
 - **Twilio webhooks:** `X-Twilio-Signature` is verified with the tenant's auth token.
 - **Stripe webhooks:** signature verified.
 - **Outgoing webhooks:** signed with HMAC-SHA256.

@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { hmac } from "./crypto";
-import { enqueue } from "./jobs";
+import { enqueue } from "./queue";
 import { pinnedPost } from "./net";
 
 export type WebhookEvent =

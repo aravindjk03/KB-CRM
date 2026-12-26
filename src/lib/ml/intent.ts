@@ -48,7 +48,7 @@ let seedModel: NBModel | null = null;
 
 export async function trainIntent(organizationId: string) {
   const labelled = await db.message.findMany({
-    where: { organizationId, direction: "INBOUND", intentLabel: { not: null } },
+    where: { organizationId, direction: "INBOUND", intentLabel: { not: null }, body: { not: "[deleted]" } },
     select: { body: true, intentLabel: true },
     take: 5000,
     orderBy: { createdAt: "desc" },

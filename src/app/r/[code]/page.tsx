@@ -16,7 +16,7 @@ export default async function Referral({ params }: { params: Promise<{ code: str
   return (
     <div className="flex min-h-screen items-center justify-center p-4" style={brandStyle(org.brandColor)}>
       <div className="card w-full max-w-md p-6">
-        <div className="flex items-start justify-between gap-3"><p className="text-sm font-medium text-brand">{t("pub.invitedBy", { name: lead.name.split(" ")[0] })}</p><LanguageSwitcher /></div>
+        <div className="flex items-start justify-between gap-3"><p className="text-sm font-medium text-muted">{t("pub.invitedBy", { name: lead.name.split(" ")[0] })}</p><LanguageSwitcher /></div>
         <h1 className="mt-1 text-xl font-semibold">{org.name}</h1>
         <p className="mb-5 text-sm text-muted">{t("pub.referralSub", { name: lead.name.split(" ")[0] })}</p>
         <LeadCaptureForm slug={org.slug} referral={code} source="referral" />

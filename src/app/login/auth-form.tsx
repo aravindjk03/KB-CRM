@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { api, ErrorText } from "@/components/client";
 import { useT } from "@/i18n/client";
+import { LegalConsentCheckbox } from "../legal/consent-checkbox";
 
 export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   const { t } = useT();
@@ -21,7 +22,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
         setErr(null);
         try {
           if (mode === "login") await api("/api/auth/login", "POST", f);
-          else await api("/api/auth/signup", "POST", { ...f, demoData: f.demoData === "on", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+          else await api("/api/auth/signup", "POST", { ...f, demoData: f.demoData === "on", acceptTerms: f.acceptTerms === "on", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
           router.push(next && next.startsWith("/app") ? next : "/app");
           router.refresh();
         } catch (x) {
@@ -44,6 +45,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
       <label className="block"><span className="label">{t("auth.email")}</span><input name="email" type="email" required className="input" autoComplete="email" /></label>
       <label className="block"><span className="label">{t("auth.password")}</span><input name="password" type="password" required minLength={mode === "signup" ? 8 : 1} className="input" autoComplete={mode === "signup" ? "new-password" : "current-password"} /></label>
       {mode === "signup" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="demoData" defaultChecked /> {t("auth.loadDemo")}</label>}
+      {mode === "signup" && <LegalConsentCheckbox text="auth.acceptTerms" />}
       <ErrorText error={err} />
       <button className="btn-primary w-full py-2.5" disabled={busy}>{busy ? t("auth.wait") : mode === "login" ? t("auth.signIn") : t("auth.create")}</button>
     </form>

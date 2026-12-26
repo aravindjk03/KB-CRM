@@ -5,7 +5,7 @@ import maxmind, { type CityResponse, type Reader } from "maxmind";
 import type { Organization, User } from "@prisma/client";
 import { db } from "./db";
 import { randomToken } from "./crypto";
-import { enqueue } from "./jobs";
+import { enqueue } from "./queue";
 import { clientIp } from "./ratelimit";
 import { audit } from "./audit";
 import { sendEmail } from "./providers/email";

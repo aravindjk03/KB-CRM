@@ -118,6 +118,8 @@ model Organization {
   deals         Deal[]
   commissions   Commission[]
   documents     Document[]
+  ssoDomains    SsoDomain[]
+  leadImports   LeadImport[]
 }
 
 model User {
@@ -139,18 +141,23 @@ model User {
   lastAssignedAt DateTime?
   createdAt      DateTime     @default(now())
 
-  leads         Lead[]         @relation("AssignedLeads")
-  tasks         Task[]
-  activities    Activity[]
-  visits        SiteVisit[]
-  notifications Notification[]
-  identities    UserIdentity[]
-  loginEvents   LoginEvent[]
-  deals         Deal[]
-  commissions   Commission[]
-  documents     Document[]     @relation("UploadedDocuments")
+  leads           Lead[]         @relation("AssignedLeads")
+  tasks           Task[]
+  activities      Activity[]
+  visits          SiteVisit[]
+  notifications   Notification[]
+  identities      UserIdentity[]
+  loginEvents     LoginEvent[]
+  deals           Deal[]
+  commissions     Commission[]
+  documents       Document[]     @relation("UploadedDocuments")
   // Secret for the personal calendar feed (site visits → Google/Outlook/Apple Calendar)
-  calendarToken String?        @unique
+  calendarToken   String?        @unique
+  // Guided first-login tour: see lib/onboarding.ts for the shape
+  onboarding      Json           @default("{}")
+  // Version of the Terms this person last accepted (evidence rows are in LegalAcceptance)
+  termsVersion    String?
+  termsAcceptedAt DateTime?
 
   @@index([organizationId])
 }
@@ -745,4 +752,82 @@ model Document {
   @@index([organizationId, leadId])
   @@index([dealId])
   @@index([propertyId])
+}
+
+/// Evidence that a person accepted a version of the legal documents (one row per acceptance, never edited).
+model LegalAcceptance {
+  id             String   @id @default(cuid())
+  // No relation on purpose: this evidence must outlive the workspace it belongs to
+  organizationId String
+  userId         String
+  userEmail      String
+  version        String
+  documents      String[] // e.g. terms, privacy, dpa, acceptable-use
+  method         String // signup | in_app
+  ip             String?
+  userAgent      String?
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, createdAt])
+  @@index([userId])
+}
+
+/// Proof that an agency controls an email domain (DNS TXT record), required before single sign-on acts on it.
+model SsoDomain {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  domain         String
+  token          String // the random value the agency publishes in DNS
+  // Set to `domain` once verified: the unique index is what guarantees one verified owner per domain
+  verifiedDomain String?      @unique
+  verifiedAt     DateTime?
+  // Domains configured before verification existed keep working until this date
+  graceUntil     DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, domain])
+  @@index([domain])
+}
+
+/// A large CSV import, processed in slices by the job queue (lib/lead-import.ts).
+model LeadImport {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdById    String?
+  status         String       @default("queued") // queued | running | done | stopped (plan limit) | failed
+  allConsented   Boolean      @default(false)
+  totalRows      Int
+  nextRow        Int          @default(0) // cursor: rows before this one are finished
+  created        Int          @default(0)
+  duplicates     Int          @default(0)
+  failed         Int          @default(0)
+  createdAt      DateTime     @default(now())
+  finishedAt     DateTime?
+
+  chunks LeadImportChunk[]
+  errors LeadImportError[]
+
+  @@index([organizationId, createdAt])
+}
+
+/// Rows waiting to be imported. Each chunk is deleted as soon as its rows are done.
+model LeadImportChunk {
+  importId String
+  import   LeadImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  startRow Int
+  rows     Json
+
+  @@id([importId, startRow])
+}
+
+/// Rows that could not be imported. Holds the line number and the reason, never the person's details.
+model LeadImportError {
+  importId String
+  import   LeadImport @relation(fields: [importId], references: [id], onDelete: Cascade)
+  row      Int
+  error    String
+
+  @@id([importId, row])
 }

@@ -1,10 +1,12 @@
 import { db } from "@/lib/db";
 import { formParams, twiml, validTwilioRequest, xml } from "@/lib/providers/twilio";
 import { voiceStep } from "@/lib/voice";
+import { safely } from "@/lib/api";
+import { currentRequestId, logError } from "@/lib/log";
 
 type Ctx = { params: Promise<{ callId: string }> };
 
-export async function POST(req: Request, ctx: Ctx) {
+export const POST = safely(async (req: Request, ctx: Ctx) => {
   const { callId } = await ctx.params;
   const url = new URL(req.url);
   const params = await formParams(req);
@@ -20,7 +22,7 @@ export async function POST(req: Request, ctx: Ctx) {
     return xml(await voiceStep(callId, step, { ...params, __silent: url.searchParams.get("silent") || "0" }));
   } catch (e) {
     // Never leave a live caller with Twilio's "application error": apologise, promise a callback, keep it.
-    console.error(`[voice] step ${step} failed for call ${callId}`, e instanceof Error ? e.message : e);
+    logError("voice.step_failed", e, { requestId: await currentRequestId(), step, callId });
     try {
       const lead = call.leadId ? await db.lead.findFirst({ where: { id: call.leadId, organizationId: call.organizationId } }) : null;
       if (lead) {
@@ -35,7 +37,7 @@ export async function POST(req: Request, ctx: Ctx) {
     r.hangup();
     return xml(r.toString());
   }
-}
+});
 
 /** Twilio signs the public URL; behind proxies req.url may differ, so rebuild from APP_URL. */
 function publicUrl(req: Request) {

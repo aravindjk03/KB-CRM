@@ -9,11 +9,18 @@ import { TopNav, MobileNav, BottomNav, UserMenu, Notifications, QuickSearch, typ
 import { brandStyle } from "@/lib/brand";
 import { ProductMark } from "@/components/brand";
 import { SiteFooter } from "@/components/site-footer";
+import { OnboardingProvider } from "@/components/onboarding/provider";
+import { savedProgress } from "@/lib/onboarding";
+import { acceptedDocuments, needsAcceptance } from "@/lib/legal";
+import { COMPANY, LEGAL_VERSION } from "@/lib/company";
+import { AcceptanceGate } from "../legal/acceptance-gate";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const { t } = await getT();
   const org = user.organization;
+  if (needsAcceptance(user))
+    return <AcceptanceGate version={LEGAL_VERSION} forAgency={acceptedDocuments(user).includes("dpa")} email={COMPANY.grievanceEmail}><SiteFooter /></AcceptanceGate>;
   const unread = await db.notification.count({ where: { organizationId: org.id, userId: user.id, read: false } });
 
   const dashboard: NavItem = { href: "/app", label: t("nav.dashboard"), icon: "dashboard" };
@@ -56,6 +63,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex min-h-screen flex-col" style={brandStyle(org.brandColor)}>
+      <OnboardingProvider initial={savedProgress(user)} name={user.name.split(" ")[0]}>
       <a href="#main" className="sr-only z-50 rounded-md bg-card px-4 py-2 text-sm font-medium focus:not-sr-only focus:fixed focus:top-2 focus:left-2">{t("nav.skip")}</a>
       <header className="sticky top-0 z-40">
         <div className="bg-navy text-white">
@@ -91,6 +99,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       <main id="main" className="mx-auto w-full max-w-[88rem] flex-1 px-4 py-6 md:px-6 md:py-8">{children}</main>
       <SiteFooter className="pb-[calc(4rem+env(safe-area-inset-bottom))] md:pb-0" />
       <BottomNav items={[dashboard, leads, pipeline, inbox, visits]} />
+      </OnboardingProvider>
     </div>
   );
 }

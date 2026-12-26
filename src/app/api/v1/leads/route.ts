@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { CORS_HEADERS, errorResponse, json } from "@/lib/api";
+import { CORS_HEADERS, errorResponse, json, parseJson } from "@/lib/api";
 import { orgFromApiKey } from "@/lib/apikey";
 import { createLead, leadInput, publicLead } from "@/lib/leads";
 import { parseStage } from "@/lib/validators";
@@ -33,7 +33,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const org = await orgFromApiKey(req);
-    const input = leadInput.parse(await req.json());
+    const input = leadInput.parse(parseJson(await req.text()));
     const res = await createLead(org, { ...input, source: input.source || "api" });
     return json({ data: publicLead(res.lead), duplicate: res.duplicate, spam: res.spam }, res.duplicate ? 200 : 201);
   } catch (e) {

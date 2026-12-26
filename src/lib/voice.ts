@@ -5,7 +5,7 @@ import { aiJSON, AI_VOICE_MODEL } from "./ai";
 import { startCall, twiml } from "./providers/twilio";
 import { appUrl, getChannels, getSettings, nextContactWindow } from "./settings";
 import { logActivity, notifyLeadOwner } from "./activity";
-import { enqueue } from "./jobs";
+import { enqueue } from "./queue";
 import { matchScore } from "./matching";
 import { money } from "./format";
 import { checkLimit } from "./billing";
@@ -14,6 +14,7 @@ import { rescore } from "./leads";
 import { scheduleVisit } from "./visits";
 import { LANGUAGE_NAME, leadLang, phrase, speechFor } from "./locale";
 import { bestCallTime } from "./ml/calltime";
+import { queueRecordingDeletion } from "./erase";
 
 type Turn = { role: "assistant" | "lead"; text: string; at: string };
 
@@ -37,7 +38,7 @@ export async function placeAiCall(org: Organization, lead: Lead, attempt = 1) {
   });
   let sid: string;
   try {
-    sid = await startCall(org, lead.phoneNormalized, urls(call.id));
+    sid = await startCall(org, lead.phoneNormalized, urls(call.id), getSettings(org).ai.recordCalls);
   } catch (e) {
     // Only a failure to *place* the call is retried by the job queue.
     await db.call.update({ where: { id: call.id }, data: { status: "failed", outcome: "error", summary: String(e).slice(0, 500) } });
@@ -53,15 +54,15 @@ export async function placeAiCall(org: Organization, lead: Lead, attempt = 1) {
   return call;
 }
 
-/** Click-to-call: rings the agent first, then connects them to the lead (recorded). */
+/** Click-to-call: rings the agent first, then connects them to the lead. If recording is on, the lead hears a notice first. */
 export async function placeBridgeCall(org: Organization, agent: { id: string; phone: string | null; name: string }, lead: Lead) {
-  if (!agent.phone) throw new Error("Add your phone number in Settings → Team to use click-to-call");
+  if (!agent.phone) throw new Error("Add your phone number in Settings, under Team, to use click-to-call");
   if (!lead.phoneNormalized) throw new Error("Lead has no phone number");
   const call = await db.call.create({
     data: { organizationId: org.id, leadId: lead.id, direction: "OUTBOUND", mode: "agent_bridge", status: "initiating" },
   });
   const u = urls(call.id);
-  const sid = await startCall(org, agent.phone, { ...u, twiml: appUrl(`/api/webhooks/twilio/voice/${call.id}?step=bridge`) });
+  const sid = await startCall(org, agent.phone, { ...u, twiml: appUrl(`/api/webhooks/twilio/voice/${call.id}?step=bridge`) }, getSettings(org).ai.recordCalls);
   await db.call.update({ where: { id: call.id }, data: { providerSid: sid, status: "queued" } });
   await logActivity({ organizationId: org.id, leadId: lead.id, userId: agent.id, type: "call", title: `${agent.name} calling via click-to-call` });
   return call;
@@ -147,7 +148,7 @@ Goals, in order:
 5. If they are clearly ready to buy now, ask for a human, or have questions you can't answer, set action=transfer.
 6. If they are not interested or ask not to be called, apologise briefly, set optOut if they asked, and set action=end.
 
-Rules: speak naturally, 1-2 sentences per turn, one question at a time. Speak in ${LANGUAGE_NAME[leadLang(lead)]} (the caller's preferred language) and switch if they switch (English, Hindi and Tamil are supported). Write Hindi in Devanagari and Tamil in Tamil script. Speak prices in words a person would say. Never collect payment or ID details on the call. Current local time: ${nowInTz(org.timezone)} (timezone ${org.timezone}). Business hours for visits: 10:00-19:00.
+Rules: speak naturally, 1-2 sentences per turn, one question at a time. Speak in ${LANGUAGE_NAME[leadLang(lead)]} (the caller's preferred language) and switch if they switch (English, Hindi and Tamil are supported). Write Hindi in Devanagari and Tamil in Tamil script. Speak prices in words a person would say. Never collect payment or ID details on the call. If asked, say plainly that you are an automated assistant. Current local time: ${nowInTz(org.timezone)} (timezone ${org.timezone}). Business hours for visits: 10:00-19:00.
 
 INVENTORY:
 ${inventory.map((p) => describeProperty(p, org.currency)).join("\n") || "(no listings loaded — focus on understanding needs and booking a consultation)"}
@@ -188,7 +189,7 @@ async function appendTranscript(call: Call, turns: Turn[], extra: Prisma.CallUpd
 export async function voiceStep(callId: string, step: string, params: Record<string, string>): Promise<string> {
   const call = await db.call.findUnique({ where: { id: callId }, include: { lead: true, organization: true } });
   const resp = twiml();
-  if (!call || !call.lead) {
+  if (!call || !call.lead || call.lead.anonymizedAt) {
     resp.hangup();
     return resp.toString();
   }
@@ -200,9 +201,17 @@ export async function voiceStep(callId: string, step: string, params: Record<str
   const vars = { first: lead.name.split(" ")[0], agent: s.ai.agentName, agency: org.name };
 
   if (step === "bridge") {
-    say(`Connecting you to ${lead.name}.`);
-    const dial = resp.dial({ callerId: getChannels(org).phone, record: "record-from-answer-dual" });
-    dial.number(lead.phoneNormalized!);
+    say(`Connecting you to ${lead.name}.${s.ai.recordCalls ? " This call is being recorded." : ""}`);
+    // The call is already being recorded from the agent's side (startCall), which includes the customer only once
+    // they are connected: that is after the notice, played to them alone.
+    const dial = resp.dial({ callerId: getChannels(org).phone });
+    if (s.ai.recordCalls) dial.number({ url: appUrl(`/api/webhooks/twilio/voice/${call.id}?step=notice`), method: "POST" }, lead.phoneNormalized!);
+    else dial.number(lead.phoneNormalized!);
+    return resp.toString();
+  }
+
+  if (step === "notice") {
+    say(phrase(lead, "bridgeNotice", vars));
     return resp.toString();
   }
 
@@ -213,7 +222,9 @@ export async function voiceStep(callId: string, step: string, params: Record<str
       await db.call.update({ where: { id: call.id }, data: { outcome: "voicemail" } });
       return resp.toString();
     }
-    const greeting = phrase(lead, call.direction === "INBOUND" ? "inbound" : "outbound", vars);
+    const inbound = call.direction === "INBOUND";
+    const notice = s.ai.recordCalls ? phrase(lead, inbound ? "transcribed" : "recorded", vars) : "";
+    const greeting = phrase(lead, inbound ? "inbound" : "outbound", { ...vars, notice });
     await appendTranscript(call, [{ role: "assistant", text: greeting, at: new Date().toISOString() }], { status: "in-progress" });
     gather(resp, call.id, sp, greeting);
     return resp.toString();
@@ -444,6 +455,13 @@ export async function handleCallStatus(callId: string, params: Record<string, st
 
 export async function handleRecording(callId: string, params: Record<string, string>) {
   if (!params.RecordingUrl) return;
+  const call = await db.call.findUnique({ where: { id: callId }, include: { lead: { select: { anonymizedAt: true } }, organization: true } });
+  if (!call) return;
+  // The customer was deleted while the call was still running: the recording goes too
+  if (!call.lead || call.lead.anonymizedAt) {
+    await db.$transaction((tx) => queueRecordingDeletion(tx, call.organization, [call.providerSid ?? params.CallSid]));
+    return;
+  }
   await db.call.update({ where: { id: callId }, data: { recordingUrl: `${params.RecordingUrl}.mp3` } });
 }
 
@@ -461,7 +479,7 @@ const AnalysisSchema = z.object({
 /** Post-call AI: summary, sentiment, objections, score update, follow-up task. */
 export async function analyzeCall(callId: string) {
   const call = await db.call.findUnique({ where: { id: callId }, include: { organization: true, lead: true } });
-  if (!call || !call.lead) return;
+  if (!call || !call.lead || call.lead.anonymizedAt) return;
   if (call.sentiment) return; // already analysed (job retried after a later step failed)
   const transcript = (call.transcript as Turn[]) ?? [];
   if (transcript.filter((t) => t.role === "lead").length === 0) {

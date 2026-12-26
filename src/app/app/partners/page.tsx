@@ -1,13 +1,12 @@
 import { redirect } from "next/navigation";
 import { requireUser, isManager } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { Card, PageHeader, Empty } from "@/components/ui";
+import { Card, Empty, PageHeader } from "@/components/ui";
 import { appUrl } from "@/lib/settings";
 import { money } from "@/lib/format";
 import { CopyField } from "@/components/client";
 import { NewPartner, NewOwner } from "./forms";
 import { getT } from "@/i18n/server";
-import { Handshake, Home } from "lucide-react";
 
 export const metadata = { title: "Partners & owners" };
 
@@ -23,31 +22,33 @@ export default async function PartnersPage() {
   return (
     <>
       <PageHeader title={t("partners.title")} subtitle={t("partners.subtitle")} />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card icon={Handshake} title="Channel partners / brokers" actions={<NewPartner />}>
-          {partners.length === 0 ? <Empty>No partners yet.</Empty> : (
-            <ul className="space-y-5">
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Card flush title={t("partners.partners")} count={partners.length} actions={<NewPartner />}>
+          {partners.length === 0 ? <Empty>{t("partners.noPartners")}</Empty> : (
+            <ul className="divide-y divide-border">
               {partners.map((p) => {
                 const won = p.leads.filter((l) => l.stage === "CLOSED_WON" || l.stage === "BOOKED");
                 const revenue = won.reduce((s, l) => s + (l.dealValue ?? 0), 0);
                 return (
-                  <li key={p.id} className="space-y-2">
-                    <div className="text-sm"><b>{p.name}</b> {p.company && <span className="text-muted">· {p.company}</span>}</div>
-                    <div className="text-xs text-muted">{p.leads.length} leads · {won.length} closed · commission due ≈ {money(Math.round((revenue * p.commissionPct) / 100), org.currency)} ({p.commissionPct}%)</div>
-                    <CopyField value={appUrl(`/portal/partner/${p.portalToken}`)} />
+                  <li key={p.id} className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-3 text-sm">
+                      <div className="min-w-0"><div className="font-semibold">{p.name}</div><div className="text-xs text-muted">{p.company && `${p.company} · `}{t("partners.stats", { leads: p.leads.length, closed: won.length })}</div></div>
+                      <div className="shrink-0 text-right"><div className="font-semibold tabular-nums">{money(Math.round((revenue * p.commissionPct) / 100), org.currency)}</div><div className="text-xs text-muted">{t("partners.commissionAt", { n: p.commissionPct })}</div></div>
+                    </div>
+                    <CopyField label={t("partners.link")} value={appUrl(`/portal/partner/${p.portalToken}`)} />
                   </li>
                 );
               })}
             </ul>
           )}
         </Card>
-        <Card icon={Home} title="Property owners / landlords" actions={<NewOwner />}>
-          {owners.length === 0 ? <Empty>No owners yet.</Empty> : (
-            <ul className="space-y-5">
+        <Card flush title={t("partners.owners")} count={owners.length} actions={<NewOwner />}>
+          {owners.length === 0 ? <Empty>{t("partners.noOwners")}</Empty> : (
+            <ul className="divide-y divide-border">
               {owners.map((o) => (
-                <li key={o.id} className="space-y-2">
-                  <div className="text-sm"><b>{o.name}</b> <span className="text-xs text-muted">· {o.properties.length} listing(s), {o.properties.reduce((s, p) => s + p.views, 0)} views</span></div>
-                  <CopyField value={appUrl(`/portal/owner/${o.portalToken}`)} />
+                <li key={o.id} className="space-y-3 p-4">
+                  <div className="text-sm"><div className="font-semibold">{o.name}</div><div className="text-xs text-muted">{t("partners.ownerStats", { n: o.properties.length, views: o.properties.reduce((s, p) => s + p.views, 0) })}</div></div>
+                  <CopyField label={t("partners.link")} value={appUrl(`/portal/owner/${o.portalToken}`)} />
                 </li>
               ))}
             </ul>

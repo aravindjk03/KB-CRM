@@ -1,12 +1,25 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { getLang } from "@/i18n/server";
+import { getLang, getT } from "@/i18n/server";
 import { I18nProvider } from "@/i18n/client";
+import { COMPANY, PRODUCT } from "@/lib/company";
+import { siteBase } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: { default: "PropPulse — AI CRM for real-estate agencies", template: "%s · PropPulse" },
-  description: "Capture every lead, call them in 60 seconds with an AI agent, follow up on WhatsApp automatically, and close more property deals. English, Hindi and Tamil.",
-};
+export const viewport: Viewport = { themeColor: "#0b0d10" };
+
+/** A function, not a constant: the address of the site (APP_URL) is only known at run time. */
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return {
+    metadataBase: siteBase(),
+    title: { default: t("meta.homeTitle"), template: `%s | ${PRODUCT.name}` },
+    description: t("meta.homeDesc"),
+    applicationName: PRODUCT.name,
+    creator: COMPANY.name,
+    publisher: COMPANY.name,
+    formatDetection: { telephone: false },
+  };
+}
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const lang = await getLang();

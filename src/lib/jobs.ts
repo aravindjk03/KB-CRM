@@ -1,9 +1,12 @@
 import { Prisma, type Job } from "@prisma/client";
 import { db } from "./db";
+import { enqueue } from "./queue";
+import { JOB_FAILURE_HOOKS, JOB_HANDLERS } from "./automation";
+import { sweepRateLimits } from "./ratelimit";
 
 /**
- * Postgres-backed durable job queue. Jobs survive restarts, retry with backoff,
- * and are processed by `npm run worker` (long-running) or GET /api/cron (serverless schedulers).
+ * Runs the Postgres-backed durable job queue (jobs are added through ./queue). Jobs survive restarts,
+ * retry with backoff, and are processed by `npm run worker` (long-running) or GET /api/cron (serverless schedulers).
  *
  * Claims are leased: a worker takes a batch with FOR UPDATE SKIP LOCKED (so concurrent
  * workers never fetch the same rows), marks each job RUNNING with `lockedUntil`, and renews
@@ -11,78 +14,10 @@ import { db } from "./db";
  * recovered, and a recovered job that has used up its attempts is FAILED, not re-run forever.
  */
 
-/** Customer-facing, latency-sensitive work runs ahead of batch jobs. */
-const PRIORITY: Record<string, number> = {
-  welcome: 10,
-  ai_call: 10,
-  assistant_reply: 10,
-  missed_call_message: 10,
-  login_alert: 10,
-  resend_message: 8,
-  visit_reminder: 8,
-  post_call_analysis: 5,
-  match_notify: 3,
-  train_models: -5,
-  retention: -5,
-  reencrypt_secrets: -5,
-};
-
 /** Lease length per job type; renewed every third of it while the handler is still running. */
 const LEASE_MS: Record<string, number> = { train_models: 30 * 60_000, match_property: 15 * 60_000, retention: 15 * 60_000 };
 const DEFAULT_LEASE_MS = 5 * 60_000;
 const leaseFor = (type: string) => LEASE_MS[type] ?? DEFAULT_LEASE_MS;
-
-export async function enqueue(
-  organizationId: string,
-  type: string,
-  payload: Prisma.InputJsonValue = {},
-  opts: { runAt?: Date; delaySeconds?: number; dedupeKey?: string; maxAttempts?: number; priority?: number } = {},
-) {
-  const runAt = opts.runAt ?? new Date(Date.now() + (opts.delaySeconds ?? 0) * 1000);
-  if (opts.dedupeKey) {
-    const existing = await db.job.findUnique({ where: { dedupeKey: opts.dedupeKey } });
-    if (existing) return existing;
-  }
-  try {
-    return await db.job.create({
-      data: {
-        organizationId,
-        type,
-        payload,
-        runAt,
-        dedupeKey: opts.dedupeKey,
-        maxAttempts: opts.maxAttempts ?? 3,
-        priority: opts.priority ?? PRIORITY[type] ?? 0,
-      },
-    });
-  } catch (e) {
-    // Two processes enqueued the same dedupeKey at once: the other one won, which is what we wanted.
-    if (opts.dedupeKey && e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      return db.job.findUniqueOrThrow({ where: { dedupeKey: opts.dedupeKey } });
-    }
-    throw e;
-  }
-}
-
-export async function cancelJobs(organizationId: string, type: string, leadId: string) {
-  await db.job.updateMany({
-    where: { organizationId, type, status: "PENDING", payload: { path: ["leadId"], equals: leadId } },
-    data: { status: "CANCELLED" },
-  });
-}
-
-type Handler = (payload: Record<string, unknown>, organizationId: string) => Promise<void>;
-type FailureHook = (payload: Record<string, unknown>, organizationId: string, error: string) => Promise<void>;
-
-let registry: { handlers: Record<string, Handler>; onFailed: Record<string, FailureHook> } | null = null;
-
-async function getRegistry() {
-  if (!registry) {
-    const m = await import("./automation");
-    registry = { handlers: m.JOB_HANDLERS, onFailed: m.JOB_FAILURE_HOOKS };
-  }
-  return registry;
-}
 
 /**
  * Claims up to `limit` due jobs, fairly across organizations: candidates are locked with
@@ -126,8 +61,8 @@ async function claim(limit: number, onlyOrgId?: string): Promise<Job[]> {
   });
 }
 
-async function runJob(job: Job, reg: NonNullable<typeof registry>) {
-  const handler = reg.handlers[job.type];
+async function runJob(job: Job) {
+  const handler = JOB_HANDLERS[job.type];
   const lease = leaseFor(job.type);
   // Keep the lease alive while the handler works, so long jobs are never "recovered" mid-run.
   const renew = setInterval(() => {
@@ -136,6 +71,11 @@ async function runJob(job: Job, reg: NonNullable<typeof registry>) {
       .catch((e) => console.error(`[job ${job.type} ${job.id}] lease renewal failed`, e instanceof Error ? e.message : e));
   }, Math.max(1000, Math.floor(lease / 3)));
   try {
+    if ((job.payload as { erased?: boolean } | null)?.erased) {
+      // the customer it was about has been deleted (./erase)
+      await db.job.update({ where: { id: job.id }, data: { status: "CANCELLED", lockedUntil: null } });
+      return;
+    }
     if (!handler) throw new Error(`No handler for job type ${job.type}`);
     await handler(job.payload as Record<string, unknown>, job.organizationId);
     await db.job.update({ where: { id: job.id }, data: { status: "DONE", lastError: null, lockedUntil: null } });
@@ -152,14 +92,14 @@ async function runJob(job: Job, reg: NonNullable<typeof registry>) {
       },
     });
     console.error(`[job ${job.type} ${job.id} org ${job.organizationId}] attempt ${job.attempts}/${job.maxAttempts} failed: ${msg}`);
-    if (failed) await onFinalFailure(job, msg, reg);
+    if (failed) await onFinalFailure(job, msg);
   } finally {
     clearInterval(renew);
   }
 }
 
-async function onFinalFailure(job: Pick<Job, "id" | "type" | "payload" | "organizationId">, msg: string, reg: NonNullable<typeof registry>) {
-  const hook = reg.onFailed[job.type];
+async function onFinalFailure(job: Pick<Job, "id" | "type" | "payload" | "organizationId">, msg: string) {
+  const hook = JOB_FAILURE_HOOKS[job.type];
   if (!hook) return;
   try {
     await hook(job.payload as Record<string, unknown>, job.organizationId, msg);
@@ -176,12 +116,11 @@ export async function processDueJobs(limit = 20, opts: { concurrency?: number; o
   await recoverExpiredLeases();
   const jobs = await claim(limit, opts.organizationId);
   if (!jobs.length) return 0;
-  const reg = await getRegistry();
-  const concurrency = Math.max(1, opts.concurrency ?? Number(process.env.WORKER_CONCURRENCY ?? 4));
+  const concurrency = Math.max(1, opts.concurrency ?? (Number(process.env.WORKER_CONCURRENCY) || 4));
   let i = 0;
   await Promise.all(
     Array.from({ length: Math.min(concurrency, jobs.length) }, async () => {
-      while (i < jobs.length) await runJob(jobs[i++], reg);
+      while (i < jobs.length) await runJob(jobs[i++]);
     }),
   );
   return jobs.length;
@@ -195,41 +134,21 @@ export async function recoverExpiredLeases() {
     take: 100,
   });
   if (!dead.length) return 0;
-  const reg = await getRegistry();
   for (const j of dead) {
     const failed = j.attempts >= j.maxAttempts;
     const r = await db.job.updateMany({
       where: { id: j.id, status: "RUNNING", updatedAt: j.updatedAt },
       data: { status: failed ? "FAILED" : "PENDING", lockedUntil: null, lastError: `${j.lastError ? `${j.lastError}\n` : ""}worker stopped while running this job`.slice(-2000) },
     });
-    if (r.count && failed) await onFinalFailure(j, "worker stopped while running this job", reg);
+    if (r.count && failed) await onFinalFailure(j, "worker stopped while running this job");
   }
   return dead.length;
-}
-
-/** Puts a FAILED job back in the queue (admin "retry"). */
-export async function retryJob(organizationId: string, id: string) {
-  const r = await db.job.updateMany({
-    where: { id, organizationId, status: "FAILED" },
-    data: { status: "PENDING", attempts: 0, runAt: new Date(), lastError: null },
-  });
-  return r.count === 1;
-}
-
-/** Queue health for readiness checks and dashboards. */
-export async function queueStats() {
-  const [pending, failed24h, oldest] = await Promise.all([
-    db.job.count({ where: { status: "PENDING", runAt: { lte: new Date() } } }),
-    db.job.count({ where: { status: "FAILED", updatedAt: { gte: new Date(Date.now() - 86400_000) } } }),
-    db.job.findFirst({ where: { status: "PENDING", runAt: { lte: new Date() } }, orderBy: { runAt: "asc" }, select: { runAt: true } }),
-  ]);
-  return { duePending: pending, failedLast24h: failed24h, oldestDueSeconds: oldest ? Math.round((Date.now() - oldest.runAt.getTime()) / 1000) : 0 };
 }
 
 /** Schedules once-per-day jobs for every organization (idempotent via dedupeKey). */
 export async function scheduleDailyJobs() {
   const day = new Date().toISOString().slice(0, 10);
-  await (await import("./ratelimit")).sweepRateLimits();
+  await sweepRateLimits();
   const orgs = await db.organization.findMany({ select: { id: true } });
   for (const o of orgs) {
     await enqueue(o.id, "revive_leads", {}, { dedupeKey: `revive:${o.id}:${day}` });
@@ -241,4 +160,8 @@ export async function scheduleDailyJobs() {
     await enqueue(o.id, "visit_risk", {}, { dedupeKey: `visit_risk:${o.id}:${day}` });
     await enqueue(o.id, "payment_reminders", {}, { dedupeKey: `payments:${o.id}:${day}` });
   }
+  // Weekly nudge while a domain configured before ownership checks existed is still unproven, and once after its grace period ends
+  const week = Math.floor(Date.now() / (7 * 86400_000));
+  const unproven = await db.ssoDomain.findMany({ where: { verifiedDomain: null, graceUntil: { gt: new Date(Date.now() - 7 * 86400_000) } }, distinct: ["organizationId"], select: { organizationId: true } });
+  for (const d of unproven) await enqueue(d.organizationId, "sso_domain_reminder", {}, { dedupeKey: `sso_domain:${d.organizationId}:${week}` });
 }

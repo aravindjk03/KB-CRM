@@ -6,7 +6,7 @@ import { fill, money } from "./format";
 import { giveUpMessage, resendMessage, sendToLead } from "./messaging";
 import { trackedLink } from "./tracking";
 import { analyzeCall, placeAiCall } from "./voice";
-import { enqueue } from "./jobs";
+import { enqueue } from "./queue";
 import { matchScore } from "./matching";
 import { logActivity, notify, notifyLeadOwner } from "./activity";
 import { assistantReply, dailyBriefing, personalize } from "./ai-features";
@@ -18,7 +18,11 @@ import { sendLoginAlert } from "./login-alerts";
 import { applyRetention } from "./privacy";
 import { reencryptSecrets } from "./keys";
 import { checkVisitRisks, onNewLead, trainAll } from "./ml/automate";
+import { audit } from "./audit";
+import { scanDuplicates } from "./ml/dupes";
+import { deleteRecordings } from "./erase";
 import { formatWhen } from "./visits";
+import { failImport, runImportSlice } from "./lead-import";
 
 type Handler = (payload: Record<string, unknown>, organizationId: string) => Promise<void>;
 
@@ -59,7 +63,7 @@ const aiCall: Handler = async (p, orgId) => {
   }
   if (!getSettings(org).automation.aiCallEnabled) return;
   if (!twilioConfigured(org)) {
-    await logActivity({ organizationId: org.id, leadId: lead.id, type: "system", title: "AI call skipped: connect Twilio in Settings → Integrations" });
+    await logActivity({ organizationId: org.id, leadId: lead.id, type: "system", title: "AI call skipped: connect Twilio in Settings, under Integrations" });
     return;
   }
   await placeAiCall(org, lead, Number(p.attempt ?? 1));
@@ -372,7 +376,10 @@ export const JOB_HANDLERS: Record<string, Handler> = {
     if (ev) await sendLoginAlert(ev.id);
   },
   ml_new_lead: async (p, orgId) => {
-    await onNewLead(await db.organization.findUniqueOrThrow({ where: { id: orgId } }), String(p.leadId));
+    await onNewLead(await db.organization.findUniqueOrThrow({ where: { id: orgId } }), String(p.leadId), p.bulk === true);
+  },
+  scan_duplicates: async (_p, orgId) => {
+    if (getSettings(await db.organization.findUniqueOrThrow({ where: { id: orgId } })).ml.duplicateFinder) await scanDuplicates(orgId);
   },
   train_models: async (_p, orgId) => {
     const r = await trainAll(await db.organization.findUniqueOrThrow({ where: { id: orgId } }));
@@ -390,6 +397,22 @@ export const JOB_HANDLERS: Record<string, Handler> = {
   payment_reminders: async (_p, orgId) => {
     await paymentReminders(orgId);
   },
+  sso_domain_reminder: async (_p, orgId) => {
+    const pending = await db.ssoDomain.findMany({ where: { organizationId: orgId, verifiedDomain: null, graceUntil: { not: null } } });
+    if (!pending.length) return;
+    const names = pending.map((d) => d.domain).join(", ");
+    const until = new Date(Math.min(...pending.map((d) => d.graceUntil!.getTime())));
+    const over = until < new Date();
+    await notifyAdmins(
+      orgId,
+      over ? `Single sign-on is paused for ${names}` : `Verify ${names} to keep single sign-on working`,
+      over
+        ? "The domain was not verified in time. Staff can use their passwords. Add the DNS record shown in Settings to switch single sign-on back on."
+        : `Add the DNS record shown in Settings before ${until.toDateString()}. After that, automatic accounts and required single sign-on pause until the domain is verified.`,
+    );
+  },
+  delete_recordings: async (p, orgId) => deleteRecordings(orgId, p.callSids as string[]),
+  lead_import: async (p, orgId) => runImportSlice(orgId, String(p.importId)),
 };
 
 /** Customer-facing work that must not fail silently: tell a human when a job gives up. */
@@ -413,6 +436,12 @@ async function notifyAdmins(orgId: string, title: string, body: string) {
 
 export const JOB_FAILURE_HOOKS: Record<string, (p: Record<string, unknown>, orgId: string, error: string) => Promise<void>> = {
   resend_message: async (p, orgId, error) => giveUpMessage(orgId, String(p.messageId), error),
+  lead_import: async (p, orgId) => failImport(orgId, String(p.importId)),
+  delete_recordings: async (p, orgId, error) => {
+    const n = (p.callSids as string[]).length;
+    await audit(orgId, { type: "system", label: "recordings" }, "privacy.recordings_not_deleted", null, { calls: n, error: error.slice(0, 200) });
+    await notifyAdmins(orgId, "Some call recordings could not be deleted in Twilio", `They belong to ${n} calls whose data was removed here. Retry the job in Settings, or delete them in your Twilio account.`);
+  },
 };
 for (const [type, label] of Object.entries(CUSTOMER_FACING)) {
   JOB_FAILURE_HOOKS[type] = async (p, orgId, error) => {

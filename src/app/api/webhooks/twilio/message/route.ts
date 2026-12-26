@@ -4,17 +4,18 @@ import { formParams, validTwilioRequest } from "@/lib/providers/twilio";
 import { routeInbound, sharedNumberOrgIds } from "@/lib/inbound";
 import { normalizePhone } from "@/lib/phone";
 import { createLead } from "@/lib/leads";
-import { enqueue } from "@/lib/jobs";
+import { enqueue } from "@/lib/queue";
 import { appUrl, getSettings } from "@/lib/settings";
 import { logActivity, notifyLeadOwner } from "@/lib/activity";
 import { emitEvent } from "@/lib/webhooks";
 import { onInboundMessage } from "@/lib/ml/automate";
+import { safely } from "@/lib/api";
 
 const EMPTY = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
 const reply = () => new Response(EMPTY, { headers: { "Content-Type": "text/xml" } });
 
 /** Inbound WhatsApp + SMS. Configure as the messaging webhook on your Twilio number / WhatsApp sender. */
-export async function POST(req: Request) {
+export const POST = safely(async (req: Request) => {
   const params = await formParams(req);
   const isWa = (params.From || "").startsWith("whatsapp:");
   const route = await routeInbound(params.To || "", params.From || "");
@@ -82,4 +83,4 @@ export async function POST(req: Request) {
     await notifyLeadOwner(lead, `New message from ${lead.name}`, text.slice(0, 140));
   }
   return reply();
-}
+});

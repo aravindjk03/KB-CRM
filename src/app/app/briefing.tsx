@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Sparkles } from "lucide-react";
-import { api } from "@/components/client";
+import { api, ErrorText, message } from "@/components/client";
+import { LINK } from "@/components/ui";
 import { useT } from "@/i18n/client";
 
 type Briefing = { headline: string; priorities: { leadId: string; name?: string; action: string; why: string }[] };
@@ -14,42 +14,41 @@ export function Briefing({ aiReady }: { aiReady: boolean }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   return (
-    <section className="card overflow-hidden border-l-4 border-l-[var(--brand)] p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h2 className="flex items-center gap-2 text-sm font-semibold"><Sparkles className="h-4 w-4 text-brand" />{t("dash.briefingTitle")}</h2>
-          <p className="text-xs text-muted">{t("dash.briefingSub")}</p>
+    <section className="card mt-4 px-4 py-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold">{t("dash.briefingTitle")}</h2>
+          <p className="text-xs text-muted">{aiReady ? t("dash.briefingSub") : <>{t("dash.connectAi")} <Link className={LINK} href="/app/settings?tab=integrations">{t("dash.openIntegrations")}</Link></>}</p>
         </div>
-        <button
-          className="btn-primary"
-          disabled={busy || !aiReady}
-          title={aiReady ? "" : t("dash.connectAi")}
-          onClick={async () => {
-            setBusy(true);
-            setErr(null);
-            try {
-              setData(await api<Briefing>("/api/ai/briefing"));
-            } catch (e) {
-              setErr(e instanceof Error ? e.message : String(e));
-            } finally {
-              setBusy(false);
-            }
-          }}
-        >
-          {busy ? t("dash.thinking") : data ? t("dash.refresh") : t("dash.planDay")}
-        </button>
+        {aiReady && (
+          <button
+            className="btn-secondary shrink-0"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              setErr(null);
+              try {
+                setData(await api<Briefing>("/api/ai/briefing"));
+              } catch (e) {
+                setErr(message(e));
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {busy ? t("common.working") : data ? t("dash.refresh") : t("dash.planDay")}
+          </button>
+        )}
       </div>
-      {!aiReady && <p className="mt-3 text-xs text-muted"><Link className="text-brand" href="/app/settings?tab=integrations">{t("dash.connectAi")}</Link></p>}
-      {err && <p className="mt-3 text-sm text-red-700 dark:text-red-300">{err}</p>}
+      <ErrorText error={err} />
       {data && (
-        <div className="mt-4">
-          <p className="mb-3 text-sm font-medium">{data.headline}</p>
-          <ol className="space-y-2">
-            {data.priorities.map((p, i) => (
-              <li key={p.leadId} className="rounded-lg border border-border bg-card p-3 text-sm">
-                <span className="mr-2 font-semibold text-brand">{i + 1}.</span>
-                <Link href={`/app/leads/${p.leadId}`} className="font-medium hover:text-brand">{p.name}</Link> — {p.action}
-                <div className="mt-1 text-xs text-muted">{p.why}</div>
+        <div className="mt-3 border-t border-border pt-3">
+          <p className="mb-2 text-sm font-medium">{data.headline}</p>
+          <ol className="list-decimal divide-y divide-border pl-5 text-sm marker:text-muted">
+            {data.priorities.map((p) => (
+              <li key={p.leadId} className="py-2">
+                <Link href={`/app/leads/${p.leadId}`} className={LINK}>{p.name}</Link>: {p.action}
+                <div className="text-xs text-muted">{p.why}</div>
               </li>
             ))}
           </ol>

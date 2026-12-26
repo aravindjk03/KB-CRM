@@ -52,11 +52,8 @@ function blockKey(name: string) {
 
 async function record(organizationId: string, a: L, b: L, score: number, reasons: string[]) {
   const [x, y] = a.createdAt <= b.createdAt ? [a, b] : [b, a]; // older lead first (merge target)
-  await db.duplicateSuggestion.upsert({
-    where: { leadAId_leadBId: { leadAId: x.id, leadBId: y.id } },
-    create: { organizationId, leadAId: x.id, leadBId: y.id, score, reasons },
-    update: {},
-  });
+  // not an upsert: two jobs checking similar new leads at the same moment would collide on the unique pair
+  await db.duplicateSuggestion.createMany({ data: [{ organizationId, leadAId: x.id, leadBId: y.id, score, reasons }], skipDuplicates: true });
 }
 
 const SELECT = { id: true, name: true, email: true, phoneNormalized: true, locations: true, organizationId: true, createdAt: true } as const;
@@ -84,7 +81,10 @@ export async function scanDuplicates(organizationId: string) {
   const blocks = new Map<string, L[]>();
   for (const l of leads) {
     const k = blockKey(l.name);
-    if (k) blocks.set(k, [...(blocks.get(k) ?? []), l]);
+    if (!k) continue;
+    const block = blocks.get(k);
+    if (block) block.push(l);
+    else blocks.set(k, [l]);
   }
   let found = 0;
   for (const group of blocks.values()) {

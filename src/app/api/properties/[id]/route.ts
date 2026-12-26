@@ -1,6 +1,6 @@
 import { route, body, json, HttpError } from "@/lib/api";
 import { db } from "@/lib/db";
-import { enqueue } from "@/lib/jobs";
+import { enqueue } from "@/lib/queue";
 import { propertyPatch } from "../schema";
 
 type Ctx = { params: Promise<{ id: string }> };

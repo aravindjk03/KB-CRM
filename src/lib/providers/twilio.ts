@@ -37,6 +37,7 @@ export async function startCall(
   org: Organization,
   to: string,
   urls: { twiml: string; status: string; recording: string },
+  record: boolean,
 ) {
   const from = getChannels(org).phone;
   if (!from) throw new ProviderNotConfigured("No calling number configured");
@@ -48,9 +49,7 @@ export async function startCall(
     statusCallback: urls.status,
     statusCallbackMethod: "POST",
     statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
-    record: true,
-    recordingStatusCallback: urls.recording,
-    recordingStatusCallbackMethod: "POST",
+    ...(record ? { record: true, recordingStatusCallback: urls.recording, recordingStatusCallbackMethod: "POST" } : {}),
     machineDetection: "Enable",
     timeout: 25,
   });

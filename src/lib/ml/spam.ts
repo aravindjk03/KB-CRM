@@ -1,6 +1,7 @@
 /** A11 — Learns each agency's spam patterns from leads the team marks as spam (Naive Bayes). */
-import type { Lead } from "@prisma/client";
+import type { Lead, Organization } from "@prisma/client";
 import { db } from "../db";
+import { getSettings } from "../settings";
 import { predictNB, trainNB, type NBModel } from "./text";
 import { loadModel, saveModel } from "./store";
 
@@ -30,4 +31,14 @@ export async function spamProbability(organizationId: string, l: Pick<Lead, "nam
   const model = await loadModel<NBModel>(organizationId, "spam");
   if (!model) return null;
   return predictNB(model, leadDoc(l)).probs.spam ?? 0;
+}
+
+/** A11 (spam learner) — runs synchronously at lead creation (microseconds). */
+export async function learnedSpamCheck(org: Organization, l: Pick<Lead, "name" | "email" | "source" | "notes" | "phoneNormalized">) {
+  if (!getSettings(org).ml.spamLearner) return null;
+  try {
+    return await spamProbability(org.id, l);
+  } catch {
+    return null;
+  }
 }

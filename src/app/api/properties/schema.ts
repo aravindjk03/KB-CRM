@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { httpUrl } from "@/lib/validators";
+import { httpUrl, optionalId, wholeNumber } from "@/lib/validators";
 
 // Base shape WITHOUT defaults, so partial updates never reset untouched fields.
 const propertyBase = z.object({
@@ -8,8 +8,8 @@ const propertyBase = z.object({
   listingType: z.enum(["SALE", "RENT"]),
   propertyType: z.string().trim().max(40),
   status: z.enum(["AVAILABLE", "ON_HOLD", "SOLD", "RENTED", "DRAFT"]),
-  price: z.coerce.number().int().positive(),
-  areaSqft: z.coerce.number().int().positive().nullable().optional(),
+  price: wholeNumber.positive(),
+  areaSqft: wholeNumber.positive().nullable().optional(),
   bedrooms: z.coerce.number().int().min(0).max(50).nullable().optional(),
   bathrooms: z.coerce.number().int().min(0).max(50).nullable().optional(),
   locality: z.string().trim().min(1).max(120),
@@ -21,7 +21,7 @@ const propertyBase = z.object({
   images: z.array(httpUrl).max(30),
   brochureUrl: httpUrl.nullable().optional().or(z.literal("")),
   tourUrl: httpUrl.nullable().optional().or(z.literal("")),
-  ownerId: z.string().nullable().optional(),
+  ownerId: optionalId,
 });
 
 /** Create: defaults applied. */

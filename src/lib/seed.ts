@@ -4,6 +4,9 @@ import { normalizePhone } from "./phone";
 import { ruleScore } from "./scoring";
 import { appUrl } from "./settings";
 
+/** Marks sample listings: they are kept out of the sitemap. */
+export const DEMO_DESCRIPTION = "Demo listing. Edit it or delete it.";
+
 /** Bundled illustrations, in the order of DEMO_PROPERTIES. */
 const DEMO_IMAGES = ["tower", "villa", "midrise", "lake", "office", "plot"];
 
@@ -72,7 +75,7 @@ export async function seedOrganization(organizationId: string, ownerId: string, 
           ...p,
           amenities: [...p.amenities],
           ownerId: i < 2 ? owner.id : null,
-          description: "Demo listing — edit or delete me.",
+          description: DEMO_DESCRIPTION,
           images: [appUrl(`/demo/${DEMO_IMAGES[i % DEMO_IMAGES.length]}.jpg`)],
         },
       }),
@@ -113,6 +116,6 @@ export async function seedOrganization(organizationId: string, ownerId: string, 
       await db.siteVisit.create({ data: { organizationId, leadId: lead.id, propertyId: match.id, agentId: ownerId, scheduledAt: new Date(Date.now() + 26 * 3600_000) } });
     }
   }
-  await db.task.create({ data: { organizationId, userId: ownerId, title: "Connect Twilio & WhatsApp in Settings → Integrations", dueAt: new Date(Date.now() + 86400_000) } });
-  await db.task.create({ data: { organizationId, userId: ownerId, title: "Add the lead-capture widget to your website (Settings → Developers)", dueAt: new Date(Date.now() + 2 * 86400_000) } });
+  await db.task.create({ data: { organizationId, userId: ownerId, title: "Connect Twilio & WhatsApp in Settings, under Integrations", dueAt: new Date(Date.now() + 86400_000) } });
+  await db.task.create({ data: { organizationId, userId: ownerId, title: "Add the lead-capture widget to your website (Settings, under Website & API)", dueAt: new Date(Date.now() + 2 * 86400_000) } });
 }

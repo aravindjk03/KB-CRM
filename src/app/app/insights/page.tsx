@@ -1,13 +1,14 @@
 import { redirect } from "next/navigation";
 import { requireUser, isManager } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { Card, PageHeader } from "@/components/ui";
+import { Bars, Card, Empty, NUM, PageHeader, TABLE } from "@/components/ui";
+import { label, sourceLabel } from "@/components/labels";
 import { daysAgo, money } from "@/lib/format";
 import { AskData } from "./ask";
 import { getT } from "@/i18n/server";
-import { BarChart3, Trophy, TrendingDown } from "lucide-react";
+import { aiConfigured } from "@/lib/ai";
 
-export const metadata = { title: "AI insights" };
+export const metadata = { title: "Insights" };
 
 export default async function InsightsPage() {
   const user = await requireUser();
@@ -41,41 +42,51 @@ export default async function InsightsPage() {
     sources.set(k, s);
   }
   const lost = new Map<string, number>();
-  leads.filter((l) => l.stage === "CLOSED_LOST").forEach((l) => lost.set((l.lostReason || "not specified").toLowerCase(), (lost.get((l.lostReason || "not specified").toLowerCase()) ?? 0) + 1));
+  for (const l of leads) {
+    if (l.stage !== "CLOSED_LOST") continue;
+    const reason = (l.lostReason || "not specified").split(" (")[0].toLowerCase(); // details are kept in brackets after the reason
+    lost.set(reason, (lost.get(reason) ?? 0) + 1);
+  }
 
   return (
     <>
       <PageHeader title={t("insights.title")} subtitle={t("insights.subtitle")} />
-      <AskData />
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <Card icon={Trophy} title={t("insights.leaderboard")}>
-          <div className="overflow-x-auto" tabIndex={0}>
-            <table className="w-full text-sm">
-              <thead className="text-left text-[11px] font-semibold tracking-wide text-muted uppercase"><tr><th className="py-2">{t("insights.colAgent")}</th><th>{t("insights.colLeads")}</th><th>{t("insights.colCalls")}</th><th>{t("insights.colVisits")}</th><th>{t("insights.colWins")}</th><th>{t("insights.colConv")}</th><th className="text-right">{t("insights.colRevenue")}</th></tr></thead>
-              <tbody className="divide-y divide-border">
-                {board.map((a, i) => (
-                  <tr key={a.id}><td className="py-2 font-medium"><span className="mr-2 inline-block w-4 text-right text-xs tabular-nums text-muted">{i + 1}</span>{a.name}</td><td>{a.leads}</td><td>{a.calls}</td><td>{a.visits}</td><td>{a.wins}</td><td>{a.conv}%</td><td className="text-right">{money(a.revenue, org.currency)}</td></tr>
+      <div className="space-y-4">
+        <Card flush title={t("insights.leaderboard")}>
+          <div className="overflow-x-auto" tabIndex={0} role="group" aria-label={t("insights.leaderboard")}>
+            <table className={TABLE}>
+              <thead><tr><th>{t("insights.colAgent")}</th><th className={NUM}>{t("insights.colLeads")}</th><th className={NUM}>{t("insights.colCalls")}</th><th className={NUM}>{t("insights.colVisits")}</th><th className={NUM}>{t("insights.colWins")}</th><th className={NUM}>{t("insights.colConv")}</th><th className={NUM}>{t("insights.colPoints")}</th><th className={NUM}>{t("insights.colRevenue")}</th></tr></thead>
+              <tbody>
+                {board.map((a) => (
+                  <tr key={a.id}><td className="font-medium whitespace-nowrap">{a.name}</td><td className={NUM}>{a.leads}</td><td className={NUM}>{a.calls}</td><td className={NUM}>{a.visits}</td><td className={NUM}>{a.wins}</td><td className={NUM}>{a.conv}%</td><td className={NUM}>{a.points}</td><td className={NUM}>{money(a.revenue, org.currency)}</td></tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="mt-3 text-xs text-muted">Points (for gamified incentives): {board.map((a) => `${a.name.split(" ")[0]} ${a.points}`).join(" · ")}</p>
+          <p className="border-t border-border px-4 py-2.5 text-xs text-muted">{t("insights.pointsHint")}</p>
         </Card>
-        <Card icon={BarChart3} title={t("insights.sources")}>
-          <div className="overflow-x-auto" tabIndex={0}><table className="w-full text-sm">
-            <thead className="text-left text-[11px] font-semibold tracking-wide text-muted uppercase"><tr><th className="py-2">{t("leads.colSource")}</th><th>{t("insights.colLeads")}</th><th>{t("insights.colWins")}</th><th>{t("insights.colConv")}</th><th className="text-right">{t("insights.colRevenue")}</th></tr></thead>
-            <tbody className="divide-y divide-border">
-              {[...sources.entries()].sort((a, b) => b[1].revenue - a[1].revenue || b[1].leads - a[1].leads).map(([k, s]) => (
-                <tr key={k}><td className="py-2">{k}</td><td>{s.leads}</td><td>{s.wins}</td><td>{s.leads ? Math.round((s.wins / s.leads) * 100) : 0}%</td><td className="text-right">{money(s.revenue, org.currency)}</td></tr>
-              ))}
-            </tbody>
-          </table></div>
-        </Card>
-        <Card icon={TrendingDown} title={t("insights.lost")}>
-          {lost.size === 0 ? <p className="text-sm text-muted">{t("insights.noLost")}</p> : (
-            <ul className="space-y-2 text-sm">{[...lost.entries()].sort((a, b) => b[1] - a[1]).map(([r, n]) => <li key={r} className="flex justify-between"><span>{r}</span><b>{n}</b></li>)}</ul>
-          )}
-        </Card>
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <Card flush title={t("insights.sources")}>
+            {sources.size === 0 ? <Empty>{t("insights.noLeads")}</Empty> : (
+              <div className="overflow-x-auto" tabIndex={0} role="group" aria-label={t("insights.sources")}>
+                <table className={TABLE}>
+                  <thead><tr><th>{t("leads.colSource")}</th><th className={NUM}>{t("insights.colLeads")}</th><th className={NUM}>{t("insights.colWins")}</th><th className={NUM}>{t("insights.colConv")}</th><th className={NUM}>{t("insights.colRevenue")}</th></tr></thead>
+                  <tbody>
+                    {[...sources.entries()].sort((a, b) => b[1].revenue - a[1].revenue || b[1].leads - a[1].leads).map(([k, s]) => (
+                      <tr key={k}><td>{sourceLabel(t, k)}</td><td className={NUM}>{s.leads}</td><td className={NUM}>{s.wins}</td><td className={NUM}>{s.leads ? Math.round((s.wins / s.leads) * 100) : 0}%</td><td className={NUM}>{money(s.revenue, org.currency)}</td></tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+          <Card title={t("insights.lost")}>
+            {lost.size === 0 ? <p className="text-sm text-muted">{t("insights.noLost")}</p> : (
+              <Bars rows={[...lost.entries()].sort((a, b) => b[1] - a[1]).map(([r, n]) => ({ key: r, label: label(t, "lost", r), value: n }))} />
+            )}
+          </Card>
+        </div>
+        <AskData ready={aiConfigured(org)} />
       </div>
     </>
   );

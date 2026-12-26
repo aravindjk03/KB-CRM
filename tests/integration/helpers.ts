@@ -1,3 +1,5 @@
+import { db } from "@/lib/db";
+
 export const BASE = process.env.TEST_BASE_URL || "http://localhost:3100";
 
 // Random per run, so rate-limit counters left by a previous run never collide with this one.
@@ -52,7 +54,7 @@ export async function newAgency(demo = false) {
   const id = `${Date.now()}${++n}`;
   const email = `owner${id}@test.dev`;
   const r = await c.req("/api/auth/signup", {
-    body: { agencyName: `Agency ${id}`, name: "Owner Person", email, password: "password123", currency: "INR", timezone: "Asia/Kolkata", demoData: demo },
+    body: { agencyName: `Agency ${id}`, name: "Owner Person", email, password: "password123", currency: "INR", timezone: "Asia/Kolkata", demoData: demo, acceptTerms: true },
   });
   if (r.status !== 200) throw new Error(`signup failed: ${r.status} ${r.text}`);
   return { c, email, slug: r.json.slug as string };
@@ -66,4 +68,9 @@ export async function addMember(owner: Client, role: "AGENT" | "MANAGER" | "ADMI
   const l = await c.req("/api/auth/login", { body: { email, password: "password123" } });
   if (l.status !== 200) throw new Error("member login failed");
   return { c, email, id: r.json.user.id as string };
+}
+
+/** Stands in for publishing the DNS record: marks a saved SSO domain as proven. */
+export async function proveDomain(domain: string) {
+  await db.ssoDomain.updateMany({ where: { domain }, data: { verifiedDomain: domain, verifiedAt: new Date() } });
 }

@@ -1,8 +1,9 @@
-import { COMPANY } from "@/lib/company";
+import Link from "next/link";
+import { COMPANY, LEGAL_LINKS } from "@/lib/company";
 import { getT } from "@/i18n/server";
 import { CompanyLink } from "./brand";
 
-/** One-line footer for the app, sign-in, agency and customer pages: owner, copyright, contact. */
+/** One-line footer for the app, sign-in, agency and customer pages: owner, copyright, legal links. */
 export async function SiteFooter({ className = "" }: { className?: string }) {
   const { t } = await getT();
   return (
@@ -12,7 +13,9 @@ export async function SiteFooter({ className = "" }: { className?: string }) {
           <CompanyLink label={t("brand.productOf")} />
           <span>© {new Date().getFullYear()} {COMPANY.legalName ?? COMPANY.name}</span>
         </div>
-        <a href={`mailto:${COMPANY.email}`} className="underline-offset-4 hover:text-foreground hover:underline">{COMPANY.email}</a>
+        <nav aria-label={t("legal.title")} className="flex flex-wrap gap-x-4 gap-y-2">
+          {LEGAL_LINKS.map((l) => <Link key={l.href} href={l.href} className="py-0.5 underline-offset-4 hover:text-foreground hover:underline">{t(l.key)}</Link>)}
+        </nav>
       </div>
     </footer>
   );

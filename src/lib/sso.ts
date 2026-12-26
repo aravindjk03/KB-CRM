@@ -13,13 +13,14 @@ import { assertPublicHttpsUrl } from "./net";
 import { hashPassword } from "./auth";
 import { checkLimit } from "./billing";
 import { audit } from "./audit";
+import { hasUsableDomain, workspaceForDomain } from "./sso-domains";
 
 export type ProviderId = "google" | "microsoft" | "oidc";
 
 export type SsoConfig = {
   enforce?: boolean; // password login disabled for everyone except the Owner (break-glass)
   providers?: ProviderId[];
-  allowedDomains?: string[]; // e.g. ["abcrealty.com"]
+  allowedDomains?: string[]; // e.g. ["abcrealty.com"]; each one only counts once its DNS proof is in (lib/sso-domains.ts)
   autoProvision?: boolean; // create accounts on first SSO login from an allowed domain
   defaultRole?: Exclude<Role, "OWNER">;
   microsoftTenantId?: string; // required for Microsoft: blocks cross-tenant "nOAuth" email spoofing
@@ -220,23 +221,21 @@ export async function resolveSsoUser(p: SsoProfile, ip?: string | null) {
     return existing.user;
   }
   const domain = p.email.split("@")[1];
-  // the agency this login belongs to: chosen at start, or the one that owns the email domain
-  const orgs = p.orgId
-    ? await db.organization.findMany({ where: { id: p.orgId } })
-    : (await db.organization.findMany({ where: { sso: { path: ["allowedDomains"], array_contains: [domain] } } }));
+  // the agency this login belongs to: chosen at start, or the one that has proven it owns the email domain
+  const orgId = p.orgId ?? (await workspaceForDomain(domain));
   const byEmail = await db.user.findUnique({ where: { email: p.email }, include: { organization: true } });
   // A custom OIDC token is only trustworthy for the workspace whose IdP issued it.
   if (p.provider === "oidc" && !p.orgId) throw new HttpError(403, "Start this sign-in from your workspace's sign-in page.");
-  const org = byEmail?.organization ?? (orgs.length === 1 ? orgs[0] : null);
+  const org = byEmail?.organization ?? (orgId ? await db.organization.findUnique({ where: { id: orgId } }) : null);
   if (!org) throw new HttpError(403, "No PropPulse workspace is set up for this account. Ask your admin to invite you.");
   // Pin the workspace: a sign-in started for workspace X (whose IdP verified this token) may never
   // resolve to a user in workspace Y. Otherwise one agency's IdP could assert another agency's emails.
   if (p.orgId && org.id !== p.orgId) throw new HttpError(403, "This account belongs to a different workspace.");
   const cfg = assertProviderAllowed(org, p);
-  const domainOk = (cfg.allowedDomains ?? []).map((d) => d.toLowerCase()).includes(domain) && p.domainVerified;
+  const domainOk = (cfg.allowedDomains ?? []).map((d) => d.toLowerCase()).includes(domain) && p.domainVerified && (await hasUsableDomain(org.id, [domain]));
 
   if (byEmail) {
-    if (!p.emailVerified || !domainOk) throw new HttpError(403, "For security, link this sign-in from Settings → My profile first, or ask your admin to add your email domain to SSO.");
+    if (!p.emailVerified || !domainOk) throw new HttpError(403, "For security, link this sign-in from Settings, under My profile, first, or ask your admin to add and verify your email domain for SSO.");
     await db.userIdentity.create({ data: { userId: byEmail.id, provider: p.provider, subject: p.subject, email: p.email } });
     await audit(org.id, { type: "user", id: byEmail.id, label: byEmail.email }, "auth.sso_linked", { type: "user", id: byEmail.id }, { provider: p.provider }, ip);
     return byEmail;
@@ -267,7 +266,15 @@ function assertProviderAllowed(org: Organization, p: SsoProfile) {
   return cfg;
 }
 
-/** Password login is blocked when the agency enforces SSO (the Owner keeps password access as break-glass). */
-export function passwordLoginAllowed(user: { role: Role; organization: Pick<Organization, "sso"> }) {
-  return !(getSso(user.organization).enforce && user.role !== "OWNER");
+/**
+ * Password login is blocked when the agency enforces SSO (the Owner keeps password access as break-glass).
+ * If none of its domains is proven any more (a grace period ran out), staff may not be able to use SSO at all,
+ * so enforcement pauses rather than locking them out.
+ */
+export async function passwordLoginAllowed(user: { role: Role; organization: Pick<Organization, "id" | "sso"> }) {
+  const cfg = getSso(user.organization);
+  if (!cfg.enforce || user.role === "OWNER") return true;
+  // Workspaces that enforced SSO without listing any domain (possible before domains had to be proven) stay enforced.
+  if (!cfg.allowedDomains?.length) return false;
+  return !(await hasUsableDomain(user.organization.id, cfg.allowedDomains));
 }

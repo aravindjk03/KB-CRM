@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { KeyRound } from "lucide-react";
-import { api, ErrorText } from "@/components/client";
+import { api } from "@/components/client";
 import { useT } from "@/i18n/client";
 
 function GoogleIcon() {
@@ -30,11 +29,11 @@ export function SsoButtons({ providers, error }: { providers: string[]; error?: 
   const [err, setErr] = useState<string | null>(error ?? null);
   return (
     <div className="space-y-2.5">
-      {err && <p className="rounded-md bg-rose-50 p-3 text-sm text-rose-700 ring-1 ring-rose-200 dark:bg-rose-950 dark:text-rose-200 dark:ring-rose-900">{err}</p>}
+      {err && <p role="alert" className="rounded-md border border-border-strong p-3 text-sm text-red-700 dark:text-red-300">{err}</p>}
       {providers.includes("google") && <a className="btn-secondary w-full py-2.5" href="/api/auth/sso/start?provider=google"><GoogleIcon />{t("login.google")}</a>}
       {providers.includes("microsoft") && <a className="btn-secondary w-full py-2.5" href="/api/auth/sso/start?provider=microsoft"><MicrosoftIcon />{t("login.microsoft")}</a>}
       {!open ? (
-        <button className="btn-secondary w-full py-2.5" onClick={() => setOpen(true)}><KeyRound className="h-4 w-4" />{t("login.sso")}</button>
+        <button className="btn-secondary w-full py-2.5" onClick={() => setOpen(true)}>{t("login.sso")}</button>
       ) : (
         <form
           className="flex gap-2"
@@ -51,11 +50,10 @@ export function SsoButtons({ providers, error }: { providers: string[]; error?: 
             }
           }}
         >
-          <input className="input" type="email" required autoFocus placeholder={t("login.ssoEmail")} value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input className="input" type="email" required autoFocus aria-label={t("login.ssoEmail")} placeholder={t("login.ssoEmail")} value={email} onChange={(e) => setEmail(e.target.value)} />
           <button className="btn-primary shrink-0">{t("login.ssoContinue")}</button>
         </form>
       )}
-      <ErrorText error={null} />
       <div className="flex items-center gap-3 py-2 text-xs text-muted"><span className="h-px flex-1 bg-border" />{t("login.or")}<span className="h-px flex-1 bg-border" /></div>
     </div>
   );

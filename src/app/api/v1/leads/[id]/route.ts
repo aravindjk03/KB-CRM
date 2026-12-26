@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { errorResponse, json, HttpError } from "@/lib/api";
+import { errorResponse, json, parseJson, HttpError } from "@/lib/api";
 import { orgFromApiKey } from "@/lib/apikey";
 import { changeStage, publicLead } from "@/lib/leads";
 
@@ -25,8 +25,8 @@ export async function PATCH(req: Request, ctx: Ctx) {
       stage: z.enum(["NEW", "CONTACTED", "QUALIFIED", "VISIT_SCHEDULED", "VISITED", "NEGOTIATION", "BOOKED", "CLOSED_WON", "CLOSED_LOST"]).optional(),
       notes: z.string().max(5000).optional(),
       tags: z.array(z.string().max(40)).optional(),
-      dealValue: z.number().int().optional(),
-    }).parse(await req.json());
+      dealValue: z.number().int().max(2_147_483_647).optional(),
+    }).parse(parseJson(await req.text()));
     const lead = await db.lead.findFirst({ where: { id, organizationId: org.id } });
     if (!lead) throw new HttpError(404, "Lead not found");
     await db.lead.update({ where: { id }, data: { notes: input.notes, tags: input.tags } });

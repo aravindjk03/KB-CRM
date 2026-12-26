@@ -4,70 +4,10 @@ import { route, body, json, HttpError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { getSecrets, getSettings } from "@/lib/settings";
 import { invalidateNumberCache } from "@/lib/inbound";
+import { settingsPatch, settingsSchema } from "@/lib/settings-schema";
 import { httpUrl } from "@/lib/validators";
 import { normalizePhone } from "@/lib/phone";
 import twilio from "twilio";
-
-const hour = z.number().int().min(0).max(23);
-const text = (max: number) => z.string().max(max);
-
-// Strict schema: unknown keys are rejected so tenants can't inject arbitrary configuration.
-const settingsPatch = z
-  .object({
-    automation: z
-      .object({
-        welcomeWhatsapp: z.boolean(),
-        welcomeSms: z.boolean(),
-        welcomeEmail: z.boolean(),
-        aiCallEnabled: z.boolean(),
-        aiCallDelaySeconds: z.number().int().min(0).max(86400),
-        retryMinutes: z.array(z.number().int().min(5).max(10080)).max(6),
-        quietHoursStart: hour,
-        quietHoursEnd: hour,
-        hotLeadTransfer: z.boolean(),
-        hotScoreThreshold: z.number().int().min(1).max(100),
-        intentAlertOpens: z.number().int().min(1).max(50),
-        reviveAfterDays: z.number().int().min(7).max(730),
-        whatsappAutoReply: z.boolean(),
-        visitReminderHours: z.number().int().min(0).max(72),
-        visitFeedbackHours: z.number().int().min(0).max(72),
-      })
-      .partial()
-      .strict(),
-    ai: z
-      .object({
-        agentName: text(40),
-        persona: text(1000),
-        callLanguage: z.string().regex(/^[a-z]{2}-[A-Z]{2}$/),
-        voice: z.string().regex(/^[A-Za-z0-9.\-]{2,60}$/),
-        languages: z.array(text(30)).max(10),
-      })
-      .partial()
-      .strict(),
-    templates: z.record(z.string().regex(/^[a-zA-Z]+$/).max(40), text(1500)),
-    routing: z.object({ strategy: z.enum(["round_robin", "area_match"]) }).strict(),
-    retention: z
-      .object({
-        lostLeadAnonymizeDays: z.number().int().min(0).max(3650),
-        spamDeleteDays: z.number().int().min(0).max(3650),
-        callRecordingDays: z.number().int().min(0).max(3650),
-        messageDays: z.number().int().min(0).max(3650),
-        legalHoldYears: z.number().int().min(0).max(15),
-      })
-      .partial()
-      .strict(),
-    commissions: z.object({ agentPct: z.number().min(0).max(20) }).partial().strict(),
-    ml: z
-      .object({ intentActions: z.boolean(), autoExtract: z.boolean(), winPredictor: z.boolean(), bestCallTime: z.boolean(), duplicateFinder: z.boolean(), noShowPredictor: z.boolean(), spamLearner: z.boolean() })
-      .partial()
-      .strict(),
-    channels: z
-      .object({ twilioPhoneNumber: text(30), twilioWhatsappNumber: text(30), emailFrom: z.string().email().max(200).or(z.literal("")), countryCode: z.string().regex(/^\d{1,3}$/).or(z.literal("")) })
-      .partial()
-      .strict(),
-  })
-  .partial()
-  .strict();
 
 const schema = z
   .object({
@@ -120,11 +60,8 @@ export const PATCH = route("admin", async (req, user) => {
     for (const k of ["twilioPhoneNumber", "twilioWhatsappNumber"] as const) if (ch[k]) ch[k] = normalizePhone(ch[k])!;
     invalidateNumberCache();
   }
-  if (input.settings?.templates) {
-    const allowed = Object.keys(current.templates);
-    for (const k of Object.keys(input.settings.templates)) if (!allowed.includes(k)) throw new HttpError(400, `Unknown template: ${k}`);
-  }
-  const merged = input.settings ? deepMerge(current as unknown as Record<string, unknown>, input.settings as Record<string, unknown>) : current;
+  // The whole document is checked, not only the part that changed: nothing invalid is ever stored.
+  const merged = settingsSchema.parse(input.settings ? deepMerge(current as unknown as Record<string, unknown>, input.settings as Record<string, unknown>) : current);
   const org = await db.organization.update({
     where: { id: user.organizationId },
     data: {
@@ -133,7 +70,7 @@ export const PATCH = route("admin", async (req, user) => {
       timezone: input.timezone,
       brandColor: input.brandColor,
       logoUrl: input.logoUrl === "" ? null : input.logoUrl,
-      settings: merged as unknown as Prisma.InputJsonValue,
+      settings: input.settings ? (merged as unknown as Prisma.InputJsonValue) : undefined,
     },
   });
   return json({ ok: true, settings: getSettings(org) });

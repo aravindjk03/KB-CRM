@@ -4,6 +4,7 @@ import { HttpError } from "@/lib/errors";
 import { appUrl } from "@/lib/settings";
 import { getSso, startSso, type ProviderId } from "@/lib/sso";
 import { clientIp, rateLimit } from "@/lib/ratelimit";
+import { currentRequestId, logError } from "@/lib/log";
 
 /** GET /api/auth/sso/start?provider=google|microsoft|oidc&org=<slug>&next=/app */
 export async function GET(req: Request) {
@@ -21,7 +22,12 @@ export async function GET(req: Request) {
     (await cookies()).set("pp_sso", cookie, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/api/auth/sso", maxAge: 600 });
     return Response.redirect(url, 302);
   } catch (e) {
-    const msg = e instanceof HttpError ? e.message : "Sign-in failed";
+    let msg = e instanceof HttpError ? e.message : "";
+    if (!msg) {
+      const requestId = await currentRequestId();
+      logError("sso.start_failed", e, { requestId });
+      msg = `Sign-in failed. Reference: ${requestId}`;
+    }
     return Response.redirect(appUrl(`/login?error=${encodeURIComponent(msg)}`), 302);
   }
 }

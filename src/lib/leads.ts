@@ -4,12 +4,13 @@ import { db } from "./db";
 import { countryCodeFor, normalizePhone } from "./phone";
 import { looksLikeSpam, ruleScore } from "./scoring";
 import { logActivity, notifyLeadOwner } from "./activity";
-import { enqueue } from "./jobs";
+import { enqueue } from "./queue";
 import { emitEvent } from "./webhooks";
 import { getSettings, nextContactWindow } from "./settings";
 import { checkLimit } from "./billing";
 import { HttpError } from "./errors";
-import { learnedSpamCheck } from "./ml/automate";
+import { learnedSpamCheck } from "./ml/spam";
+import { wholeNumber } from "./validators";
 
 export const leadInput = z.object({
   name: z.string().trim().min(1).max(120),
@@ -17,8 +18,8 @@ export const leadInput = z.object({
   email: z.string().trim().email().max(200).optional().nullable().or(z.literal("")),
   source: z.string().trim().max(60).optional(),
   intent: z.enum(["buy", "rent", "sell", "invest"]).optional().nullable(),
-  budgetMin: z.coerce.number().int().nonnegative().optional().nullable(),
-  budgetMax: z.coerce.number().int().nonnegative().optional().nullable(),
+  budgetMin: wholeNumber.nonnegative().optional().nullable(),
+  budgetMax: wholeNumber.nonnegative().optional().nullable(),
   locations: z.array(z.string().trim().max(80)).max(20).optional(),
   propertyTypes: z.array(z.string().trim().max(40)).max(10).optional(),
   bedrooms: z.coerce.number().int().min(0).max(20).optional().nullable(),
@@ -48,8 +49,12 @@ export async function createLead(
     partnerId?: string | null;
     referredById?: string | null;
     skipAutomation?: boolean;
+    /** One of many rows in an import: nobody enquired just now, so staff get one summary instead of a notification per lead. */
+    bulk?: boolean;
     /** Per-channel consent known from the context (e.g. they messaged us on WhatsApp first). */
     consent?: Partial<Record<"whatsapp" | "sms" | "email" | "call", boolean>>;
+    /** Runs in the transaction that saves the lead, so the caller's own bookkeeping commits (or rolls back) with it. */
+    inTx?: (tx: Prisma.TransactionClient, outcome: "created" | "duplicate") => Promise<void>;
   } = {},
 ): Promise<CreateLeadResult> {
   const phoneNormalized = normalizePhone(input.phone, countryCodeFor(org));
@@ -135,10 +140,13 @@ export async function createLead(
             ...(input.consent === true && !found.doNotContact ? { consentWhatsapp: true, consentSms: true, consentEmail: true, consentCall: true } : {}),
           },
         });
+        await ctx.inTx?.(tx, "duplicate");
         return { lead: merged, existing: true };
       }
       if (limitError) throw limitError;
-      return { lead: await tx.lead.create({ data }), existing: false };
+      const lead = await tx.lead.create({ data });
+      await ctx.inTx?.(tx, "created");
+      return { lead, existing: false };
     },
     { timeout: 30_000, maxWait: 15_000 },
   );
@@ -155,7 +163,7 @@ export async function createLead(
       meta: { partnerId: ctx.partnerId ?? null },
     });
     await rescore(created.id);
-    await notifyLeadOwner(created, `${created.name} enquired again`, `New enquiry via ${source}. Strike while they're warm.`);
+    if (!ctx.bulk) await notifyLeadOwner(created, `${created.name} enquired again`, `New enquiry via ${source}. Strike while they're warm.`);
     return { lead: created, duplicate: true, spam: null };
   }
 
@@ -171,14 +179,14 @@ export async function createLead(
   });
 
   // 3. Auto-assign
-  if (!spam) lead = (await autoAssign(org, lead, getSettings(org).routing.strategy)) ?? lead;
+  if (!spam) lead = (await autoAssign(org, lead, getSettings(org).routing.strategy, ctx.bulk)) ?? lead;
 
   await emitEvent(org.id, "lead.created", publicLead(lead));
-  if (!spam) await enqueue(org.id, "ml_new_lead", { leadId: lead.id }, { delaySeconds: 2 });
+  if (!spam) await enqueue(org.id, "ml_new_lead", { leadId: lead.id, ...(ctx.bulk ? { bulk: true } : {}) }, { delaySeconds: 2, priority: ctx.bulk ? -3 : undefined });
 
   // 4. Speed-to-lead automation
   if (overQuota) {
-    await notifyLeadOwner(lead, `${lead.name} arrived over your plan's lead limit`, "The enquiry is saved but automations were not started. Upgrade in Settings → Billing.");
+    await notifyLeadOwner(lead, `${lead.name} arrived over your plan's lead limit`, "The enquiry is saved but automations were not started. Upgrade in Settings, under Billing.");
   } else if (!spam && !ctx.skipAutomation) await startSpeedToLead(org, lead);
 
   return { lead, duplicate: false, spam };
@@ -208,7 +216,7 @@ async function linkProperty(organizationId: string, leadId: string, propertyId: 
 }
 
 /** Picks an agent: area/language match first, then least-recently-assigned (round robin). */
-export async function autoAssign(org: Organization, lead: Lead, strategy: "round_robin" | "area_match") {
+export async function autoAssign(org: Organization, lead: Lead, strategy: "round_robin" | "area_match", quiet = false) {
   const agents = await db.user.findMany({
     where: { organizationId: org.id, active: true, role: { in: ["AGENT", "MANAGER", "TELECALLER", "OWNER", "ADMIN"] } },
     orderBy: [{ lastAssignedAt: { sort: "asc", nulls: "first" } }],
@@ -228,7 +236,7 @@ export async function autoAssign(org: Organization, lead: Lead, strategy: "round
   await db.user.update({ where: { id: agent.id }, data: { lastAssignedAt: new Date() } });
   const updated = await db.lead.update({ where: { id: lead.id }, data: { assignedToId: agent.id } });
   await logActivity({ organizationId: org.id, leadId: lead.id, type: "assignment", title: `Assigned to ${agent.name}` });
-  await notifyLeadOwner(updated, `New lead: ${lead.name}`, `Source: ${lead.source}. Score ${lead.score}.`);
+  if (!quiet) await notifyLeadOwner(updated, `New lead: ${lead.name}`, `Source: ${lead.source}. Score ${lead.score}.`);
   return updated;
 }
 

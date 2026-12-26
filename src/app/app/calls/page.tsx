@@ -1,11 +1,10 @@
 import Link from "next/link";
-import { requireUser, leadScope } from "@/lib/auth";
+import { requireUser, isAdmin, leadScope } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { PageHeader, Badge, Empty, Stat } from "@/components/ui";
-import { timeAgo } from "@/lib/format";
+import { PageHeader, Badge, Empty, Figures, NUM, STICKY, TABLE } from "@/components/ui";
+import { callLength, dateTime, label } from "@/components/labels";
 import { getT } from "@/i18n/server";
 import { LOCALE } from "@/i18n";
-import { Bot, CalendarCheck2, MessageSquareWarning, Phone, PhoneIncoming, UserRound } from "lucide-react";
 
 export const metadata = { title: "Calls" };
 
@@ -13,6 +12,7 @@ export default async function CallsPage() {
   const user = await requireUser();
   const { t, lang } = await getT();
   const loc = LOCALE[lang];
+  const tz = user.organization.timezone;
   const calls = await db.call.findMany({
     where: { organizationId: user.organizationId, lead: leadScope(user) },
     orderBy: { createdAt: "desc" },
@@ -23,34 +23,59 @@ export default async function CallsPage() {
   const booked = calls.filter((c) => c.outcome === "visit_booked").length;
   const objections = new Map<string, number>();
   calls.forEach((c) => c.objections.forEach((o) => objections.set(o.toLowerCase(), (objections.get(o.toLowerCase()) ?? 0) + 1)));
-  const topObj = [...objections.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const topObj = [...objections.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const result = (c: (typeof calls)[number]) => {
+    const text = label(t, "callOutcome", c.outcome) || label(t, "callStatus", c.status);
+    return <Badge tone={["visit_booked", "qualified", "transferred"].includes(c.outcome ?? "") ? "green" : ["failed", "error"].includes(c.outcome ?? c.status) ? "red" : "gray"}>{text}</Badge>;
+  };
+  const who = (c: (typeof calls)[number]) => `${c.mode === "ai" ? t("lead.aiAgent") : t("lead.humanAgent")}, ${label(t, "callDir", c.direction).toLowerCase()}`;
   return (
     <>
       <PageHeader title={t("calls.title")} subtitle={t("calls.subtitle")} />
-      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat icon={Phone} tone="blue" label={t("calls.total")} value={calls.length} />
-        <Stat icon={PhoneIncoming} tone="green" label={t("calls.connected")} value={connected} hint={calls.length ? t("calls.connectRate", { n: Math.round((connected / calls.length) * 100) }) : undefined} />
-        <Stat icon={CalendarCheck2} tone="amber" label={t("calls.booked")} value={booked} />
-        <Stat icon={MessageSquareWarning} tone="red" label={t("calls.topObjection")} value={<span className="text-base">{topObj[0]?.[0] ?? "—"}</span>} hint={topObj.slice(1, 4).map((o) => o[0]).join(", ")} />
-      </div>
-      {calls.length === 0 ? <Empty>{t("calls.empty")}</Empty> : (
-        <div className="card overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
-            <thead className="border-b border-border bg-background/60 text-left text-[11px] font-semibold tracking-wide text-muted uppercase"><tr><th className="p-3">{t("leads.colLead")}</th><th className="p-3">{t("calls.colType")}</th><th className="p-3">{t("common.status")}</th><th className="p-3">{t("calls.colOutcome")}</th><th className="p-3">{t("calls.colSummary")}</th><th className="p-3">{t("calls.colWhen")}</th></tr></thead>
-            <tbody className="divide-y divide-border">
+      {calls.length === 0 ? (
+        <div className="card"><Empty action={<Link href={isAdmin(user) ? "/app/settings?tab=integrations" : "/app/leads"} className="btn-secondary">{isAdmin(user) ? t("dash.openIntegrations") : t("common.openLeads")}</Link>}>{t("calls.empty")}</Empty></div>
+      ) : (
+        <>
+          <Figures
+            className="mb-4"
+            items={[
+              { label: t("calls.total"), value: calls.length },
+              { label: t("calls.connected"), value: connected, hint: t("calls.connectRate", { n: Math.round((connected / calls.length) * 100) }) },
+              { label: t("calls.booked"), value: booked },
+              { label: t("calls.topObjection"), value: topObj[0] ? label(t, "lost", topObj[0][0]) : t("common.none"), hint: topObj.slice(1).map((o) => label(t, "lost", o[0])).join(", ") },
+            ]}
+          />
+          <div className="card">
+            <ul className="divide-y divide-border lg:hidden">
               {calls.map((c) => (
-                <tr key={c.id} className="align-top">
-                  <td className="p-3">{c.lead ? <Link className="font-medium hover:text-brand" href={`/app/leads/${c.lead.id}`}>{c.lead.name}</Link> : "—"}</td>
-                  <td className="p-3"><span className="inline-flex items-center gap-1.5">{c.mode === "ai" ? <Bot className="h-4 w-4 text-brand" /> : <UserRound className="h-4 w-4" />}{c.mode === "ai" ? t("lead.aiAgent") : t("lead.humanAgent")}</span></td>
-                  <td className="p-3">{c.status}{c.durationSec ? ` · ${c.durationSec}s` : ""}</td>
-                  <td className="p-3">{c.outcome ? <Badge tone={["visit_booked", "qualified", "transferred"].includes(c.outcome) ? "green" : "gray"}>{c.outcome}</Badge> : "—"}{c.sentiment && <div className="mt-1 text-xs text-muted">{c.sentiment}</div>}</td>
-                  <td className="max-w-md p-3 text-xs">{c.summary ?? "—"}</td>
-                  <td className="p-3 text-xs text-muted">{timeAgo(c.createdAt, loc)}</td>
-                </tr>
+                <li key={c.id} className="px-4 py-3 text-sm">
+                  <div className="flex items-start justify-between gap-3">
+                    {c.lead ? <Link className="font-medium hover:underline" href={`/app/leads/${c.lead.id}`}>{c.lead.name}</Link> : <span className="text-muted">{t("common.unknown")}</span>}
+                    {result(c)}
+                  </div>
+                  <div className="mt-0.5 text-xs text-muted">{who(c)}{c.durationSec ? ` · ${callLength(c.durationSec)}` : ""} · {dateTime(c.createdAt, loc, tz)}</div>
+                  {c.summary && <p className="mt-1">{c.summary}</p>}
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
+            </ul>
+            <table className={`${TABLE} ${STICKY} hidden lg:table`}>
+              <thead><tr><th className="rounded-tl-lg">{t("leads.colLead")}</th><th>{t("calls.colType")}</th><th>{t("calls.colOutcome")}</th><th className={NUM}>{t("calls.colLength")}</th><th>{t("calls.mood")}</th><th>{t("calls.colSummary")}</th><th className={`${NUM} rounded-tr-lg`}>{t("calls.colWhen")}</th></tr></thead>
+              <tbody>
+                {calls.map((c) => (
+                  <tr key={c.id} className="align-top hover:bg-background">
+                    <td>{c.lead ? <Link className="font-medium hover:underline" href={`/app/leads/${c.lead.id}`}>{c.lead.name}</Link> : <span className="text-muted">{t("common.unknown")}</span>}</td>
+                    <td>{who(c)}</td>
+                    <td>{result(c)}</td>
+                    <td className={NUM}>{c.durationSec ? callLength(c.durationSec) : ""}</td>
+                    <td className="text-muted">{label(t, "sentiment", c.sentiment)}</td>
+                    <td className="max-w-lg">{c.summary}</td>
+                    <td className={`${NUM} whitespace-nowrap text-muted`}>{dateTime(c.createdAt, loc, tz)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </>
   );

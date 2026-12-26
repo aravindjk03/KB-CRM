@@ -51,30 +51,44 @@ export function templateFor(org: { settings: unknown }, lead: Pick<Lead, "langua
   return LOCAL[lang][key] ?? tpl;
 }
 
-const GREETING: Record<CustomerLang, { outbound: string; inbound: string; noHear: string; voicemail: string; booked: string; transfer: string; callback: string }> = {
+/**
+ * What the phone agent says. Every call opens by saying that this is an automated assistant; {notice} is the
+ * sentence about recording, or nothing when Settings > Automations > recording is off. Outbound calls are
+ * recorded as audio, inbound ones only as a transcript, so the two notices differ.
+ */
+const GREETING: Record<CustomerLang, { recorded: string; transcribed: string; bridgeNotice: string; outbound: string; inbound: string; noHear: string; voicemail: string; booked: string; transfer: string; callback: string }> = {
   en: {
-    outbound: "Hi {first}, this is {agent} calling from {agency}. You just enquired about a property with us. Is this a good time to talk for two minutes?",
-    inbound: "Hello, thank you for calling {agency}. I'm {agent}, the virtual assistant. How can I help you with your property search today?",
+    recorded: " This call is being recorded.",
+    transcribed: " A written record of this call is kept.",
+    bridgeNotice: "Hello, this is a call from {agency}. This call is being recorded. Connecting you now.",
+    outbound: "Hi {first}, this is {agent}, an automated assistant calling from {agency}.{notice} You enquired about a property with us. Is this a good time to talk for two minutes?",
+    inbound: "Hello, thank you for calling {agency}. I'm {agent}, an automated assistant.{notice} How can I help you with your property search today?",
     noHear: "Sorry, I didn't catch that. Could you say that again?",
-    voicemail: "Hi {first}, this is {agent} from {agency} about your property enquiry. We'll send you a message on WhatsApp. Have a great day!",
+    voicemail: "Hi {first}, this is {agent}, the automated assistant of {agency}, about your property enquiry. We'll send you a message on WhatsApp. Have a great day!",
     booked: "I've sent the details to you on WhatsApp. Thank you, and see you soon!",
     transfer: "Let me connect you to our senior consultant right now.",
     callback: "Our consultant will call you back within the hour. Thank you!",
   },
   hi: {
-    outbound: "नमस्ते {first} जी, मैं {agency} से {agent} बोल रही हूँ। आपने अभी हमारे यहाँ एक प्रॉपर्टी के बारे में पूछताछ की थी। क्या अभी दो मिनट बात करने का सही समय है?",
-    inbound: "नमस्ते, {agency} को कॉल करने के लिए धन्यवाद। मैं {agent}, वर्चुअल असिस्टेंट हूँ। आज आपकी प्रॉपर्टी खोज में कैसे मदद करूँ?",
+    recorded: " यह कॉल रिकॉर्ड की जा रही है।",
+    transcribed: " इस कॉल का लिखित रिकॉर्ड रखा जाता है।",
+    bridgeNotice: "नमस्ते, यह {agency} से कॉल है। यह कॉल रिकॉर्ड की जा रही है। आपको अभी जोड़ा जा रहा है।",
+    outbound: "नमस्ते {first} जी, मैं {agent}, {agency} की ऑटोमेटेड असिस्टेंट बोल रही हूँ।{notice} आपने हमारे यहाँ एक प्रॉपर्टी के बारे में पूछताछ की थी। क्या अभी दो मिनट बात करने का सही समय है?",
+    inbound: "नमस्ते, {agency} को कॉल करने के लिए धन्यवाद। मैं {agent}, ऑटोमेटेड असिस्टेंट हूँ।{notice} आज आपकी प्रॉपर्टी खोज में कैसे मदद करूँ?",
     noHear: "माफ़ कीजिए, मैं सुन नहीं पाई। क्या आप फिर से बता सकते हैं?",
-    voicemail: "नमस्ते {first} जी, मैं {agency} से {agent}, आपकी प्रॉपर्टी पूछताछ के बारे में। हम आपको WhatsApp पर संदेश भेज रहे हैं। धन्यवाद!",
+    voicemail: "नमस्ते {first} जी, मैं {agent}, {agency} की ऑटोमेटेड असिस्टेंट, आपकी प्रॉपर्टी पूछताछ के बारे में बोल रही हूँ। हम आपको WhatsApp पर संदेश भेज रहे हैं। धन्यवाद!",
     booked: "मैंने विवरण आपको WhatsApp पर भेज दिया है। धन्यवाद, जल्द मिलते हैं!",
     transfer: "मैं आपको अभी हमारे वरिष्ठ सलाहकार से जोड़ती हूँ।",
     callback: "हमारे सलाहकार एक घंटे के भीतर आपको कॉल करेंगे। धन्यवाद!",
   },
   ta: {
-    outbound: "வணக்கம் {first}, நான் {agency}-இலிருந்து {agent} பேசுகிறேன். நீங்கள் சமீபத்தில் ஒரு சொத்து பற்றி விசாரித்திருந்தீர்கள். இப்போது இரண்டு நிமிடம் பேச வசதியாக இருக்கிறதா?",
-    inbound: "வணக்கம், {agency}-ஐ அழைத்ததற்கு நன்றி. நான் {agent}, மெய்நிகர் உதவியாளர். உங்கள் சொத்துத் தேடலில் எப்படி உதவலாம்?",
+    recorded: " இந்த அழைப்பு பதிவு செய்யப்படுகிறது.",
+    transcribed: " இந்த அழைப்பின் எழுத்துப் பதிவு சேமிக்கப்படுகிறது.",
+    bridgeNotice: "வணக்கம், இது {agency}-இலிருந்து வரும் அழைப்பு. இந்த அழைப்பு பதிவு செய்யப்படுகிறது. இப்போது உங்களை இணைக்கிறோம்.",
+    outbound: "வணக்கம் {first}, நான் {agent}, {agency}-இன் தானியங்கி உதவியாளர் பேசுகிறேன்.{notice} நீங்கள் சமீபத்தில் ஒரு சொத்து பற்றி விசாரித்திருந்தீர்கள். இப்போது இரண்டு நிமிடம் பேச வசதியாக இருக்கிறதா?",
+    inbound: "வணக்கம், {agency}-ஐ அழைத்ததற்கு நன்றி. நான் {agent}, தானியங்கி உதவியாளர்.{notice} உங்கள் சொத்துத் தேடலில் எப்படி உதவலாம்?",
     noHear: "மன்னிக்கவும், எனக்குக் கேட்கவில்லை. மீண்டும் சொல்ல முடியுமா?",
-    voicemail: "வணக்கம் {first}, உங்கள் சொத்து விசாரணை குறித்து {agency}-இலிருந்து {agent} பேசுகிறேன். WhatsApp-இல் செய்தி அனுப்புகிறோம். நன்றி!",
+    voicemail: "வணக்கம் {first}, நான் {agent}, {agency}-இன் தானியங்கி உதவியாளர். உங்கள் சொத்து விசாரணை குறித்து அழைத்தேன். WhatsApp-இல் செய்தி அனுப்புகிறோம். நன்றி!",
     booked: "விவரங்களை உங்களுக்கு WhatsApp-இல் அனுப்பியுள்ளேன். நன்றி, விரைவில் சந்திப்போம்!",
     transfer: "உங்களை இப்போதே எங்கள் மூத்த ஆலோசகருடன் இணைக்கிறேன்.",
     callback: "எங்கள் ஆலோசகர் ஒரு மணி நேரத்திற்குள் உங்களை அழைப்பார். நன்றி!",

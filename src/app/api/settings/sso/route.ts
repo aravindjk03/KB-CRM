@@ -4,9 +4,9 @@ import { route, body, json, HttpError } from "@/lib/api";
 import { db } from "@/lib/db";
 import { audit } from "@/lib/audit";
 import { clientIp } from "@/lib/ratelimit";
+import { domainStatus, hasUsableDomain, isPublicMailDomain, provenElsewhere, syncDomains } from "@/lib/sso-domains";
 
 const domain = z.string().trim().toLowerCase().regex(/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/, "Invalid domain");
-const PUBLIC_MAIL = ["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "yahoo.co.in", "icloud.com", "rediffmail.com", "proton.me", "protonmail.com"];
 
 const schema = z
   .object({
@@ -22,12 +22,16 @@ const schema = z
 
 export const PATCH = route("admin", async (req, user) => {
   const input = await body(req, schema);
-  if (input.allowedDomains.some((d) => PUBLIC_MAIL.includes(d))) throw new HttpError(400, "Public email domains (gmail.com, outlook.com…) can't be used for company SSO");
-  const taken = await db.organization.findMany({ where: { id: { not: user.organizationId }, OR: input.allowedDomains.map((d) => ({ sso: { path: ["allowedDomains"], array_contains: [d] } })) }, select: { id: true } });
-  if (input.allowedDomains.length && taken.length) throw new HttpError(409, "One of these domains is already claimed by another workspace");
+  if (input.allowedDomains.some((d) => isPublicMailDomain(d))) throw new HttpError(400, "Public email domains (gmail.com, outlook.com…) can't be used for company SSO");
+  input.allowedDomains = Array.from(new Set(input.allowedDomains));
+  if (await provenElsewhere(user.organizationId, input.allowedDomains)) throw new HttpError(409, "One of these domains is already verified by another workspace");
   if (input.providers.includes("microsoft") && !input.microsoftTenantId) throw new HttpError(400, "Microsoft sign-in needs your Azure tenant ID (protects against cross-tenant account spoofing)");
   if (input.enforce && !input.providers.length) throw new HttpError(400, "Enable at least one provider before enforcing SSO");
-  await db.organization.update({ where: { id: user.organizationId }, data: { sso: input as unknown as Prisma.InputJsonValue } });
+  if (input.enforce && !(await hasUsableDomain(user.organizationId, input.allowedDomains))) throw new HttpError(400, "Verify at least one of your email domains before requiring SSO");
+  await db.$transaction(async (tx) => {
+    await tx.organization.update({ where: { id: user.organizationId }, data: { sso: input as unknown as Prisma.InputJsonValue } });
+    await syncDomains(user.organizationId, input.allowedDomains, tx);
+  });
   await audit(user.organizationId, { type: "user", id: user.id, label: user.email }, "settings.sso_updated", { type: "organization", id: user.organizationId }, { providers: input.providers, enforce: input.enforce, domains: input.allowedDomains }, clientIp(req));
-  return json({ ok: true });
+  return json({ ok: true, domains: await domainStatus(user.organizationId, input.allowedDomains) });
 });

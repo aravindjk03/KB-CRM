@@ -1,17 +1,17 @@
 import Link from "next/link";
 import { requireUser, isAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { PageHeader, Card, Badge } from "@/components/ui";
+import { Badge, Card, Figures, LINK, PageHeader, SectionNav } from "@/components/ui";
+import { date, dateTime, label } from "@/components/labels";
 import { appUrl, getSettings, secretStatus } from "@/lib/settings";
 import { PLANS, billingEnabled, planLimits, usage } from "@/lib/billing";
 import { CopyField } from "@/components/client";
 import { General, Integrations, Team, ApiKeys, Webhooks, Billing, MyProfile } from "./settings-client";
 import { getT } from "@/i18n/server";
-import type { Key } from "@/i18n";
+import { LOCALE, type Key } from "@/i18n";
 import { SsoSettings, RetentionSettings, KeyRotation, BusinessRules, FailedJobs } from "./security-client";
 import { getSso, platformProviders } from "@/lib/sso";
 import { keyStatus } from "@/lib/keys";
-import { Card as UiCard, Badge as UiBadge } from "@/components/ui";
 
 export const metadata = { title: "Settings" };
 
@@ -28,13 +28,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const user = await requireUser();
   const { t } = await getT();
   const org = user.organization;
-  const { tab = "general", status } = await searchParams;
+  const { tab: asked, status } = await searchParams;
+  const tab = TABS.find((x) => x.id === asked)?.id ?? "general";
   const admin = isAdmin(user);
   if (!admin) {
     return (
       <>
         <PageHeader title={t("settings.title")} />
-        <MyProfile user={{ id: user.id, name: user.name, phone: user.phone, areas: user.areas, languages: user.languages }} />
+        <div className="max-w-2xl"><MyProfile user={{ id: user.id, name: user.name, phone: user.phone, areas: user.areas, languages: user.languages }} /></div>
       </>
     );
   }
@@ -42,104 +43,111 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader title={t("settings.title")} />
-      <div className="no-scrollbar -mx-4 -mt-2 mb-6 overflow-x-auto px-4 md:mx-0 md:px-0">
-        <div className="inline-flex gap-1 rounded-xl border border-border bg-card p-1 shadow-[var(--shadow-sm)]" role="tablist">
-          {TABS.map((tb) => (
-            <Link key={tb.id} role="tab" aria-selected={tab === tb.id} href={`?tab=${tb.id}`} className={`shrink-0 rounded-lg px-3.5 py-2 text-sm transition-colors ${tab === tb.id ? "bg-brand-soft font-semibold text-brand-strong dark:text-brand" : "text-muted hover:bg-background hover:text-foreground"}`}>{t(tb.label)}</Link>
-          ))}
+      <div className="grid gap-5 lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+        <div data-tour="settings-tabs" className="min-w-0"><SectionNav label={t("settings.title")} current={tab} items={TABS.map((x) => ({ id: x.id, label: t(x.label) }))} /></div>
+        <div className={`min-w-0 space-y-4 ${tab === "team" || tab === "billing" ? "" : "max-w-3xl"}`}>
+          {tab === "general" && (
+            <>
+              <General org={{ name: org.name, currency: org.currency, timezone: org.timezone, brandColor: org.brandColor, logoUrl: org.logoUrl }} />
+              <MyProfile user={{ id: user.id, name: user.name, phone: user.phone, areas: user.areas, languages: user.languages }} />
+            </>
+          )}
+          {tab === "integrations" && secretStatus(org).unreadable && <div role="alert" className="rounded-md border border-rose-300 bg-rose-50 p-3 text-sm text-rose-800 dark:border-rose-900 dark:bg-rose-950 dark:text-rose-300">{t("settings.secretsUnreadable")}</div>}
+          {tab === "integrations" && (
+            <Integrations
+              status={secretStatus(org)}
+              channels={s.channels}
+              urls={{
+                voiceInbound: appUrl("/api/webhooks/twilio/voice/inbound"),
+                messaging: appUrl("/api/webhooks/twilio/message"),
+                facebook: appUrl(`/api/webhooks/facebook?org=${org.slug}`),
+              }}
+            />
+          )}
+          {tab === "team" && <TeamTab orgId={org.id} meId={user.id} />}
+          {tab === "developers" && <DevelopersTab org={org} />}
+          {tab === "billing" && <BillingTab org={org} status={status} />}
+          {tab === "security" && <SecurityTab org={org} userId={user.id} />}
         </div>
       </div>
-      {tab === "general" && (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <General org={{ name: org.name, currency: org.currency, timezone: org.timezone, brandColor: org.brandColor, logoUrl: org.logoUrl }} />
-          <MyProfile user={{ id: user.id, name: user.name, phone: user.phone, areas: user.areas, languages: user.languages }} />
-        </div>
-      )}
-      {tab === "integrations" && secretStatus(org).unreadable && (
-        <div role="alert" className="mb-4 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
-          {t("settings.secretsUnreadable")}
-        </div>
-      )}
-      {tab === "integrations" && (
-        <Integrations
-          status={secretStatus(org)}
-          channels={s.channels}
-          urls={{
-            voiceInbound: appUrl("/api/webhooks/twilio/voice/inbound"),
-            messaging: appUrl("/api/webhooks/twilio/message"),
-            facebook: appUrl(`/api/webhooks/facebook?org=${org.slug}`),
-          }}
-        />
-      )}
-      {tab === "team" && <TeamTab orgId={org.id} meId={user.id} />}
-      {tab === "developers" && <DevelopersTab orgId={org.id} slug={org.slug} />}
-      {tab === "billing" && <BillingTab org={org} status={status} />}
-      {tab === "security" && <SecurityTab org={org} userId={user.id} />}
     </>
   );
 }
+
+type Org = Awaited<ReturnType<typeof requireUser>>["organization"];
 
 async function TeamTab({ orgId, meId }: { orgId: string; meId: string }) {
   const users = await db.user.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "asc" } });
   return <Team meId={meId} users={users.map((u) => ({ id: u.id, name: u.name, email: u.email, phone: u.phone, role: u.role, active: u.active, areas: u.areas, languages: u.languages }))} />;
 }
 
-async function DevelopersTab({ orgId, slug }: { orgId: string; slug: string }) {
+async function DevelopersTab({ org }: { org: Org }) {
+  const { t, lang } = await getT();
   const [keys, hooks] = await Promise.all([
-    db.apiKey.findMany({ where: { organizationId: orgId, revokedAt: null }, orderBy: { createdAt: "desc" } }),
-    db.webhookEndpoint.findMany({ where: { organizationId: orgId }, orderBy: { createdAt: "desc" } }),
+    db.apiKey.findMany({ where: { organizationId: org.id, revokedAt: null }, orderBy: { createdAt: "desc" } }),
+    db.webhookEndpoint.findMany({ where: { organizationId: org.id }, orderBy: { createdAt: "desc" } }),
   ]);
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      <Card title="1. Website widget (no code)">
-        <p className="mb-3 text-sm text-muted">Paste before <code>&lt;/body&gt;</code> on your website, WordPress, Wix or landing pages. Every enquiry becomes a lead and gets the instant WhatsApp + AI call.</p>
-        <CopyField value={`<script src="${appUrl("/widget.js")}" data-agency="${slug}" data-color="#4f46e5" async></script>`} />
-        <p className="mt-3 text-xs text-muted">Inline instead of floating: add <code>data-inline=&quot;#my-div&quot;</code>. For one listing: <code>data-property=&quot;PROPERTY_ID&quot;</code>.</p>
-      </Card>
-      <Card title="2. Hosted pages">
+    <>
+      <Card title={t("dev.pages")}>
+        <p className="mb-3 text-sm text-muted">{t("dev.pagesHint")}</p>
         <div className="space-y-3">
-          <CopyField label="Lead form (share link, QR code or iframe)" value={appUrl(`/f/${slug}`)} />
-          <CopyField label="Public listings page" value={appUrl(`/p/${slug}`)} />
-          <CopyField label="iframe embed" value={`<iframe src="${appUrl(`/f/${slug}?embed=1`)}" style="width:100%;height:620px;border:0"></iframe>`} />
+          <CopyField label={t("dev.form")} value={appUrl(`/f/${org.slug}`)} />
+          <CopyField label={t("dev.listings")} value={appUrl(`/p/${org.slug}`)} />
+          <CopyField label={t("dev.iframe")} value={`<iframe src="${appUrl(`/f/${org.slug}?embed=1`)}" style="width:100%;height:620px;border:0"></iframe>`} />
         </div>
       </Card>
-      <Card title="3. REST API">
-        <p className="mb-3 text-sm text-muted">Connect your own website, app, ERP or portals. Full reference: <Link className="text-brand underline underline-offset-2" href="/docs" target="_blank">API docs ↗</Link></p>
-        <ApiKeys keys={keys.map((k) => ({ id: k.id, name: k.name, prefix: k.prefix, lastUsedAt: k.lastUsedAt?.toISOString() ?? null }))} />
+      <Card title={t("dev.widget")}>
+        <p className="mb-3 text-sm text-muted">{t("dev.widgetHint")}</p>
+        <CopyField label={t("dev.widgetCode")} value={`<script src="${appUrl("/widget.js")}" data-agency="${org.slug}" data-color="${org.brandColor}" async></script>`} />
+        <p className="mt-3 text-xs text-muted">{t("dev.widgetInline")} <code>data-inline=&quot;#my-div&quot;</code>. {t("dev.widgetProperty")} <code>data-property=&quot;PROPERTY_ID&quot;</code>.</p>
       </Card>
-      <Card title="4. Outgoing webhooks">
-        <p className="mb-3 text-sm text-muted">We POST JSON signed with HMAC-SHA256 (<code>X-PropPulse-Signature</code>) on: lead.created, lead.updated, lead.stage_changed, call.completed, visit.scheduled, visit.completed, message.received.</p>
+      <Card title={t("dev.api")}>
+        <p className="mb-3 text-sm text-muted">{t("dev.apiHint")} <Link className={LINK} href="/docs" target="_blank">{t("dev.apiDocs")}</Link></p>
+        <ApiKeys keys={keys.map((k) => ({ id: k.id, name: k.name, prefix: k.prefix, lastUsed: k.lastUsedAt ? date(k.lastUsedAt, LOCALE[lang], org.timezone) : null }))} />
+      </Card>
+      <Card title={t("dev.webhooks")}>
+        <p className="mb-3 text-sm text-muted">{t("dev.webhooksHint")} <Link className={LINK} href="/docs" target="_blank">{t("dev.apiDocs")}</Link></p>
         <Webhooks hooks={hooks.map((h) => ({ id: h.id, url: h.url, events: h.events, secret: h.secret }))} />
       </Card>
-    </div>
+    </>
   );
 }
 
-async function BillingTab({ org, status }: { org: Awaited<ReturnType<typeof requireUser>>["organization"]; status?: string }) {
+async function BillingTab({ org, status }: { org: Org; status?: string }) {
+  const { t, lang } = await getT();
+  const loc = LOCALE[lang];
   const u = await usage(org.id);
   const limits = planLimits(org);
-  const fmt = (n: number) => (n === Infinity ? "∞" : n.toLocaleString());
+  const of = (n: number) => (n === Infinity ? t("billing.noLimit") : t("billing.of", { n: n.toLocaleString("en-IN") }));
   return (
-    <div className="space-y-6">
-      {status === "success" && <div className="rounded-lg bg-emerald-100 p-3 text-sm text-emerald-900">Thanks! Your subscription is being activated.</div>}
-      <Card title="Current plan">
-        <p className="text-sm">
-          <Badge tone="purple">{org.plan.replace("_", " ")}</Badge> {org.subscriptionStatus && <Badge>{org.subscriptionStatus}</Badge>}
-          {org.plan === "TRIAL" && org.trialEndsAt && <span className="ml-2 text-muted">Trial ends {org.trialEndsAt.toDateString()}</span>}
+    <>
+      {status === "success" && <div role="status" className="rounded-md border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">{t("billing.activating")}</div>}
+      <Card flush title={t("billing.current")}>
+        <p className="flex flex-wrap items-center gap-2 px-4 pt-4 text-sm">
+          <span className="font-semibold">{label(t, "plan", org.plan)}</span>
+          {org.subscriptionStatus && <Badge tone={org.subscriptionStatus === "active" ? "green" : "amber"}>{label(t, "subStatus", org.subscriptionStatus)}</Badge>}
+          {org.plan === "TRIAL" && org.trialEndsAt && <span className="text-muted">{t("billing.trialEnds", { date: date(org.trialEndsAt, loc, org.timezone) })}</span>}
         </p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-3 text-sm">
-          <div>Users: <b>{u.users}</b> / {fmt(limits.users)}</div>
-          <div>Leads this month: <b>{u.leads}</b> / {fmt(limits.leadsPerMonth)}</div>
-          <div>AI calls this month: <b>{u.aiCalls}</b> / {fmt(limits.aiCallsPerMonth)}</div>
-        </div>
-        {!billingEnabled() && <p className="mt-3 text-xs text-muted">Self-hosted mode: billing is disabled and all features are unlocked. Set BILLING_ENABLED=true to run this as a paid SaaS.</p>}
+        <Figures
+          className="m-4 lg:grid-cols-3!"
+          items={[
+            { label: t("billing.users"), value: u.users, hint: of(limits.users) },
+            { label: t("billing.leads"), value: u.leads.toLocaleString("en-IN"), hint: of(limits.leadsPerMonth) },
+            { label: t("billing.aiCalls"), value: u.aiCalls.toLocaleString("en-IN"), hint: of(limits.aiCallsPerMonth) },
+          ]}
+        />
+        {!billingEnabled() && <p className="border-t border-border px-4 py-3 text-xs text-muted">{t("billing.selfHosted")}</p>}
       </Card>
       {billingEnabled() && <Billing plans={PLANS.map((p) => ({ id: p.id, name: p.name, price: p.priceMonthly[org.currency === "INR" ? "INR" : "USD"], currency: org.currency === "INR" ? "INR" : "USD", features: p.features, users: p.users, leads: p.leadsPerMonth, aiCalls: p.aiCallsPerMonth }))} current={org.plan} hasCustomer={Boolean(org.stripeCustomerId)} />}
-    </div>
+    </>
   );
 }
 
-async function SecurityTab({ org, userId }: { org: Awaited<ReturnType<typeof requireUser>>["organization"]; userId: string }) {
+async function SecurityTab({ org, userId }: { org: Org; userId: string }) {
+  const { t, lang } = await getT();
+  const loc = LOCALE[lang];
+  const at = (d: Date) => dateTime(d, loc, org.timezone);
   const [keys, logs, requests, logins, failedJobs] = await Promise.all([
     keyStatus(org.id),
     db.auditLog.findMany({ where: { organizationId: org.id }, orderBy: { createdAt: "desc" }, take: 60 }),
@@ -149,40 +157,45 @@ async function SecurityTab({ org, userId }: { org: Awaited<ReturnType<typeof req
   ]);
   const s = getSettings(org);
   return (
-    <div className="space-y-6">
+    <>
       <SsoSettings initial={getSso(org)} platform={platformProviders()} callbackUrl={appUrl("/api/auth/sso/callback")} oidcSecretSet={secretStatus(org).oidcClientSecret} />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <RetentionSettings initial={s.retention} />
-        <KeyRotation current={keys.current} stored={keys.stored} />
-      </div>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <BusinessRules agentPct={s.commissions.agentPct} countryCode={s.channels.countryCode ?? ""} />
-        <FailedJobs jobs={failedJobs.map((j) => ({ id: j.id, type: j.type, attempts: j.attempts, lastError: j.lastError?.slice(0, 300) ?? null, updatedAt: j.updatedAt.toISOString(), leadId: (j.payload as { leadId?: string } | null)?.leadId ?? null }))} />
-      </div>
-      <UiCard title="Your recent sign-ins (alerts are emailed for new devices)">
+      <BusinessRules agentPct={s.commissions.agentPct} countryCode={s.channels.countryCode ?? ""} />
+      <RetentionSettings initial={s.retention} />
+      <Card flush title={t("sec.requests")} count={requests.length}>
+        {requests.length === 0 ? <p className="p-4 text-sm text-muted">{t("sec.noRequests")} <a className={LINK} href={`/privacy/${org.slug}`} target="_blank">{t("sec.privacyPage")}</a></p> : (
+          <ul className="divide-y divide-border text-sm">
+            {requests.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5">
+                <span>{label(t, "reqType", r.type)} <span className="text-muted">({label(t, "reqChannel", r.channel)})</span><span className="block text-xs text-muted">{at(r.createdAt)}</span></span>
+                <span className="flex items-center gap-2"><Badge tone={r.status === "completed" ? "green" : r.status === "on_hold" ? "amber" : "gray"}>{label(t, "reqStatus", r.status)}</Badge>{r.scheduledFor && <span className="text-xs text-muted">{t("sec.until", { date: date(r.scheduledFor, loc, org.timezone) })}</span>}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <Card flush title={t("sec.signins")}>
+        <p className="px-4 pt-3 text-xs text-muted">{t("sec.signinsHint")}</p>
         <ul className="divide-y divide-border text-sm">
           {logins.map((l) => (
-            <li key={l.id} className="flex flex-wrap justify-between gap-2 py-2">
-              <span>{l.createdAt.toLocaleString("en-IN", { timeZone: org.timezone })} · {l.method} · {l.ip ?? "?"}{l.city ? ` · ${l.city}, ${l.country}` : ""}</span>
-              {l.newDevice && <UiBadge tone="amber">new device</UiBadge>}
+            <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <span>{at(l.createdAt)}<span className="block text-xs text-muted">{[label(t, "signin", l.method), l.city && `${l.city}, ${l.country}`, l.ip].filter(Boolean).join(" · ")}</span></span>
+              {l.newDevice && <Badge tone="amber">{t("sec.newDevice")}</Badge>}
             </li>
           ))}
         </ul>
-      </UiCard>
-      <div className="grid gap-6 lg:grid-cols-2">
-        <UiCard title="Data-subject requests (DPDP / GDPR)">
-          {requests.length === 0 ? <p className="text-sm text-muted">None yet. Customers can use your public page: <a className="text-brand underline underline-offset-2" href={`/privacy/${org.slug}`} target="_blank">/privacy/{org.slug}</a></p> : (
-            <ul className="divide-y divide-border text-sm">
-              {requests.map((r) => <li key={r.id} className="py-2">{r.createdAt.toLocaleDateString()} · {r.type} · {r.channel.replace("_", "-")} · <UiBadge tone={r.status === "completed" ? "green" : r.status === "on_hold" ? "amber" : "gray"}>{r.status}</UiBadge>{r.scheduledFor && <span className="text-xs text-muted"> until {r.scheduledFor.toLocaleDateString()}</span>}</li>)}
-            </ul>
-          )}
-        </UiCard>
-        <UiCard title="Audit trail (last 60 events)">
-          <ul className="max-h-96 divide-y divide-border overflow-y-auto text-xs">
-            {logs.map((l) => <li key={l.id} className="py-1.5"><span className="text-muted">{l.createdAt.toLocaleString("en-IN", { timeZone: org.timezone })}</span> · <b>{l.action}</b> · {l.actorLabel ?? l.actorType}{l.ip ? ` · ${l.ip}` : ""}</li>)}
-          </ul>
-        </UiCard>
-      </div>
-    </div>
+      </Card>
+      <Card flush title={t("sec.audit")}>
+        <ul className="max-h-96 divide-y divide-border overflow-y-auto text-sm" tabIndex={0} aria-label={t("sec.audit")}>
+          {logs.map((l) => (
+            <li key={l.id} className="flex flex-wrap justify-between gap-x-3 px-4 py-2">
+              <span className="min-w-0"><span className="font-medium">{label(t, "audit", l.action.replace(/\./g, "_"))}</span><span className="block text-xs text-muted wrap-anywhere">{l.actorLabel ?? label(t, "actor", l.actorType)}{l.ip ? ` · ${l.ip}` : ""}</span></span>
+              <span className="text-xs text-muted">{at(l.createdAt)}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <FailedJobs jobs={failedJobs.map((j) => ({ id: j.id, type: j.type, attempts: j.attempts, lastError: j.lastError?.slice(0, 300) ?? null, at: at(j.updatedAt), leadId: (j.payload as { leadId?: string } | null)?.leadId ?? null }))} />
+      <KeyRotation current={keys.current} stored={keys.stored} />
+    </>
   );
 }
